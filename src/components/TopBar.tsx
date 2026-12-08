@@ -22,7 +22,8 @@ export function TopBar() {
   ];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur">
+    <>
+      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-5xl items-center gap-1.5 px-2.5 sm:gap-2 sm:px-5">
         <Link href="/" className="flex min-h-[40px] shrink-0 items-center gap-2 font-semibold tracking-tight">
           <BrandMark size={32} />
@@ -83,7 +84,8 @@ export function TopBar() {
           ) : null}
         </div>
       </div>
-      <QuickGuideDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
     </header>
+      <QuickGuideDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
+    </>
   );
 }

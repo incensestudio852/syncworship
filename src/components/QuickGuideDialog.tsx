@@ -1,22 +1,28 @@
 'use client';
 
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { HelpCircle, Keyboard, ListMusic, Music2, Radio, WifiOff, X } from 'lucide-react';
 import { Button } from './ui';
 
 export function QuickGuideDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[170] grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
       onClick={(e) => {
@@ -27,7 +33,7 @@ export function QuickGuideDialog({ open, onClose }: { open: boolean; onClose: ()
         role="dialog"
         aria-modal="true"
         aria-label="使用指南"
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-2xl"
+        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-2xl"
       >
         <div className="mb-4 flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -108,6 +114,7 @@ export function QuickGuideDialog({ open, onClose }: { open: boolean; onClose: ()
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
