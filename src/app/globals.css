@@ -1,0 +1,123 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', system-ui, sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
+}
+
+/* ============================================================
+   MetaMusic editorial palette
+   ------------------------------------------------------------
+   The whole app reads these nine variables, so retheming happens
+   here and nowhere else: no component had to change, and no
+   font file or stylesheet is fetched at runtime.
+
+   Paper Cream canvas -> White card -> Blue wash -> Indigo panel.
+   Brand Blue is the single chromatic voice: actions and active
+   states. The old gold token is fully retired — every usage was
+   moved to an explicit token (--live, --chord, --muted-fg, accent
+   family), so nothing depends on it and re-adding it would only
+   invite drift back to the old palette.
+   ============================================================ */
+:root {
+  --bg: #f4f1ea; /* Paper Cream  */
+  --card: #ffffff; /* White        */
+  --soft: #e9f4ff; /* Ice Blue wash */
+  --fg: #101820; /* Charcoal Ink */
+  --muted-fg: #6d7378; /* readable on cream; #d6d6d6 is a border, not text */
+  --border: #d6d6d6; /* Ash Border   */
+  --accent: #0066cc; /* Brand Blue   */
+  --accent-soft: #dbeafe; /* Soft Blue Tint — selected states, tested against blue text (4.56:1) */
+  --live: #c2410c; /* warm: "currently playing", never confusable with a selection */
+  --live-soft: #fde8dc;
+  --hover: #eef4fb; /* interactive feedback */
+  --field: #f7f6f2; /* input surfaces, distinct from chips */
+  --chord: #0066cc; /* chord glyphs — own token so it can diverge from --accent */
+}
+
+.dark {
+  /* Near-black dark mode restored. Only the accent follows the editorial
+     palette (Brand Blue lifted for contrast); every surface is a dark neutral,
+     because navy panels made the stage screen feel lit rather than dim. */
+  --bg: #0d1117;
+  --card: #151b23;
+  --soft: #1e2630;
+  --fg: #e6e8ea;
+  --muted-fg: #9aa4b1;
+  --border: #26303b;
+  --accent: #5b9df9;
+  --accent-soft: #1c2836;
+  --live: #fb923c;
+  --live-soft: #3a2418;
+  --hover: #1e2630;
+  --field: #131920;
+  --chord: #5b9df9;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* Chord lyrics */
+.chord-seg {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.chord-name {
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  line-height: 1.15;
+  font-weight: 600;
+  color: var(--chord);
+  white-space: pre;
+  min-height: 1.15em;
+  letter-spacing: -0.02em;
+}
+.chord-text {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+
+.sheet-img {
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+input[type='text'],
+input[type='date'],
+input[type='email'],
+input[type='password'],
+input[type='number'],
+textarea,
+select {
+  font-size: 16px; /* prevents iOS zoom-on-focus */
+}
+
+::selection {
+  background: rgba(200, 149, 90, 0.3);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
