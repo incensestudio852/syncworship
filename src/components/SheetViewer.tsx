@@ -12,17 +12,28 @@ export function SheetViewer({
   urls,
   pageNumbers,
   dark,
+  pageIndex,
+  hideFooter = false,
   onPageChange,
   className = '',
 }: {
   urls: Map<string, string>;
   pageNumbers: string[]; // ordered storage paths
   dark?: boolean;
+  pageIndex?: number;
+  hideFooter?: boolean;
   onPageChange?: (index: number, total: number) => void;
   className?: string;
 }) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(pageIndex ?? 0);
   const total = pageNumbers.length;
+
+  useEffect(() => {
+    if (typeof pageIndex === 'number' && pageIndex !== index) {
+      setIndex(Math.min(Math.max(pageIndex, 0), Math.max(total - 1, 0)));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageIndex, total]);
 
   /**
    * Zoom is stored as a multiplier of the fitted size, so 1 means "fill the
@@ -166,9 +177,9 @@ export function SheetViewer({
       onTouchEnd={onTouchEnd}
     >
       <div
-        className={`relative flex min-h-0 flex-1 items-center justify-center p-1 ${
-          zoom > 1 ? 'overflow-auto' : 'overflow-hidden'
-        }`}
+        className={`relative flex min-h-0 flex-1 items-center justify-center ${
+          hideFooter ? 'p-0.5 sm:p-1' : 'p-1'
+        } ${zoom > 1 ? 'overflow-auto' : 'overflow-hidden'}`}
         onWheel={onWheel}
       >
         {currentUrl ? (
@@ -272,7 +283,7 @@ export function SheetViewer({
         </div>
       </div>
 
-      {total > 1 ? (
+      {total > 1 && !hideFooter ? (
         <div className="flex items-center justify-center gap-2 pt-1">
           <Button variant="ghost" size="sm" onClick={() => go(-1)} disabled={index === 0}>
             <ChevronLeft size={14} /> 上一頁

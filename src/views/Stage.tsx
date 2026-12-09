@@ -7,16 +7,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
-  FileImage,
-  FileText,
   Loader2,
   EyeOff,
   ListMusic,
   Maximize2,
   Minimize2,
   Moon,
-  PanelRightClose,
-  PanelRightOpen,
   Pencil,
   X,
   Radio,
@@ -35,10 +31,8 @@ import { ChordLyrics } from '@/components/ChordLyrics';
 import { readListCache, saveListCache } from '@/lib/offlineCache';
 import { getDeviceName, fallbackDeviceName } from '@/lib/deviceName';
 import { hasChords, relativeTime, sortItems } from '@/lib/chords';
-import { Button } from '@/components/ui';
 import { IncomingPushBanner } from '@/components/IncomingPushBanner';
-import { StageMetricsPill } from '@/components/StageMetricsPill';
-import { StageMetricsPanel } from '@/components/StageMetricsPanel';
+import { StageFlowRibbon } from '@/components/StageFlowRibbon';
 import { keyDistance, listKey, transposeKey, transposeLyrics } from '@/lib/transpose';
 import { transitionLabel } from '@/lib/setlist';
 
@@ -62,28 +56,47 @@ export default function StagePage() {
   const [offset, setOffset] = useState(0);
   const [lyricFont, setLyricFont] = useState<number | null>(null);
   const [showPushBadge, setShowPushBadge] = useState(false);
-  const [metricsHidden, setMetricsHidden] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [showList, setShowList] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [activeCueIdx, setActiveCueIdx] = useState(0);
+  const [sheetPage, setSheetPage] = useState(0);
 
   /**
-   * Desktop can collapse the metrics rail to give the sheet the full width.
-   * Remembered per device: a stage tablet that wants the sheet wide should stay
-   * wide across reloads, while the same account on a laptop may prefer the rail.
+   * Desktop defaults to rail collapsed so chord sheets occupy maximum screen
+   * proportion; users can open the quick-push setlist rail anytime.
    */
-  const [railOpen, setRailOpen] = useState(true);
+  const [railOpen, setRailOpen] = useState(false);
   useEffect(() => {
     try {
-      const v = localStorage.getItem('worship_rail_open');
+      const v = localStorage.getItem('worship_stage_rail_open');
       if (v !== null) setRailOpen(v === '1');
     } catch {
-      /* storage blocked — keep the default */
+      /* storage blocked — keep default collapsed */
     }
   }, []);
   const setRail = (open: boolean) => {
     setRailOpen(open);
     try {
-      localStorage.setItem('worship_rail_open', open ? '1' : '0');
+      localStorage.setItem('worship_stage_rail_open', open ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const [showRibbon, setShowRibbon] = useState(true);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem('worship_stage_ribbon');
+      if (v !== null) setShowRibbon(v === '1');
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const toggleRibbon = () => {
+    const next = !showRibbon;
+    setShowRibbon(next);
+    try {
+      localStorage.setItem('worship_stage_ribbon', next ? '1' : '0');
     } catch {
       /* ignore */
     }
@@ -346,6 +359,8 @@ export default function StagePage() {
   // for the toggle. Songs with no sheet still fall back to lyrics via `plan`.
   useEffect(() => {
     setOffset(0);
+    setActiveCueIdx(0);
+    setSheetPage(0);
   }, [current?.id]);
 
   const isLive = Boolean(liveSongId && current?.song_id === liveSongId);
@@ -474,6 +489,8 @@ export default function StagePage() {
   }
 
   const offline = status === 'offline';
+  const tempo = current?.tempo ?? current?.songs?.tempo ?? null;
+  const currentTransition = transitionLabel(current?.transition);
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--bg)]">
@@ -489,294 +506,246 @@ export default function StagePage() {
         />
       ) : null}
 
-        {detailsOpen && current ? (
-          <div className="absolute inset-x-0 bottom-0 z-40 sm:hidden">
-            <StageMetricsPanel
-              item={current}
-              sungKey={sungKey}
-              offset={offset}
-              onClose={() => setDetailsOpen(false)}
-              variant="sheet"
-            />
-          </div>
-        ) : null}
-
-      {/* status strip */}
-      <div
-        className={`flex h-8 shrink-0 items-center gap-2 px-3 text-[11px] ${
-          offline ? 'bg-rose-600 text-white' : 'border-b border-[var(--border)]'
-        }`}
-      >
-        {offline ? (
-          <>
-            <WifiOff size={12} />
-            <span>離線中，顯示已快取內容</span>
-          </>
-        ) : status !== 'subscribed' ? (
-          <>
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
-            <span>重新連線中…</span>
-          </>
-        ) : (
-          <>
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            <span className="text-[var(--muted-fg)]">已連線</span>
-          </>
-        )}
-        <span className={`truncate ${offline ? '' : 'text-[var(--muted-fg)]'}`}>{list?.title}</span>
-
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {manual ? (
-            <button
-              onClick={() => {
-                setManual(false);
-                if (liveIndex >= 0) setIndex(liveIndex);
-              }}
-              className="rounded-full bg-[var(--soft)] px-2 py-0.5 text-[10px] text-[var(--fg)]"
-            >
-              返回 Live
-            </button>
-          ) : null}
-          {isLive ? (
-            <span className="flex items-center gap-1 rounded-full bg-[var(--live)] px-2 py-0.5 text-[10px] font-medium text-white">
-              <Radio size={10} className="animate-pulse" /> Live
-            </span>
-          ) : null}
-          {fromCache ? (
-            <span className="rounded bg-[var(--soft)] px-1.5 py-0.5 text-[10px] text-[var(--muted-fg)]">
-              快取
-            </span>
-          ) : null}
-          <span className={isHeld ? 'text-[var(--muted-fg)]' : 'text-amber-500'}>
-            {isHeld ? '螢幕常亮' : '螢幕可能變暗'}
-          </span>
-        </div>
-      </div>
-
-      {/* main — the right padding reserves the metrics rail on tablet+, so the
-          sheet stays centred in the space that is actually visible. */}
-      <div
-        className={`relative flex min-h-0 flex-1 ${
-          !showList && railOpen ? 'sm:pr-64 lg:pr-72' : ''
-        }`}
-      >
-        {plan === 'sheet' ? (
-          <SheetViewer
-            urls={urls}
-            pageNumbers={pagePaths}
-            dark={dark}
-            onPageChange={(i, total) => setPageInfo({ index: i, total })}
-            className="p-1 sm:p-3"
-          />
-        ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-10">
-            <div className="mx-auto max-w-3xl">
-              {/* Title takes the remaining width and truncates; the key group is
-                  shrink-0 so a long title can never push the transpose controls
-                  off screen. `min-w-0` on the h1 is what allows truncation —
-                  without it a flex child refuses to shrink below content width. */}
-              <div className="mb-4 flex items-center gap-2.5">
-                <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight sm:text-3xl">
-                  {current?.songs?.title ?? '—'}
-                </h1>
-
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <div className="flex items-center rounded-lg border border-[var(--border)]">
-                    <button
-                      onClick={() => stepLyricFont(-2, effectiveFont)}
-                      disabled={effectiveFont <= 14}
-                      aria-label="縮小字體"
-                      className="grid h-8 w-8 place-items-center rounded-l-lg text-xs font-medium text-[var(--muted-fg)] hover:bg-[var(--soft)] hover:text-[var(--accent)] disabled:opacity-35"
-                    >
-                      A−
-                    </button>
-                    <button
-                      onClick={() => stepLyricFont(2, effectiveFont)}
-                      disabled={effectiveFont >= 28}
-                      aria-label="放大字體"
-                      className="grid h-8 w-8 place-items-center rounded-r-lg border-l border-[var(--border)] text-xs font-semibold text-[var(--muted-fg)] hover:bg-[var(--soft)] hover:text-[var(--accent)] disabled:opacity-35"
-                    >
-                      A+
-                    </button>
-                  </div>
-
-                {sungKey ? (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {/* Sounding key. The list key is what it shows at offset 0;
-                        once nudged, the key you left behind is echoed beside it
-                        so the leader can see the shift without doing arithmetic. */}
-                    <span className="rounded-md bg-[var(--soft)] px-2 py-0.5 font-mono text-sm font-semibold text-[var(--accent)]">
-                      {sungKey}
-                    </span>
-                    {offset !== 0 && serviceKey ? (
-                      <span className="font-mono text-[11px] text-[var(--muted-fg)]">{serviceKey}</span>
-                    ) : null}
-
-                    {/* Transpose stepper sits beside the key it changes, not in
-                        the bottom bar: the result is immediately visible here. */}
-                    <div className="flex items-center rounded-lg border border-[var(--border)]">
-                      <button
-                        onClick={() => setOffset((v) => v - 1)}
-                        aria-label="降半音"
-                        className="grid h-8 w-8 place-items-center rounded-l-lg text-[var(--muted-fg)] hover:bg-[var(--soft)] hover:text-[var(--accent)]"
-                      >
-                        −
-                      </button>
-                      <span className="min-w-7 text-center font-mono text-[11px] tabular-nums text-[var(--muted-fg)]">
-                        {offset > 0 ? `+${offset}` : offset}
-                      </span>
-                      <button
-                        onClick={() => setOffset((v) => v + 1)}
-                        aria-label="升半音"
-                        className="grid h-8 w-8 place-items-center rounded-r-lg text-[var(--muted-fg)] hover:bg-[var(--soft)] hover:text-[var(--accent)]"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-                </div>
-              </div>
-              <ChordLyrics
-                lyrics={displayLyrics}
-                showChords={showChords}
-                style={{ fontSize: `${effectiveFont}px` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Sits low-right, clear of the sheet's page arrows which are vertically
-            centred — at top-1/2 the two were easy to hit by mistake. */}
-        {/* Tablet and up: metrics live in a rail, expanded by default, because
-            there is room and a leader wants them at a glance. Phones use the
-            floating pill instead. */}
-        {!showList && railOpen ? (
-          <aside className="absolute inset-y-0 right-0 z-10 hidden w-64 flex-col border-l border-[var(--border)] bg-[var(--card)]/95 backdrop-blur sm:flex lg:w-72">
-            <div className="flex items-center gap-1 border-b border-[var(--border)] py-1 pl-3 pr-1.5 text-xs font-medium">
-              <span className="flex-1 truncate">{current?.songs?.title ?? '—'}</span>
-              {current ? (
-                <Link
-                  href={`/lists/?id=${listId}`}
-                  aria-label="編輯敬拜清單"
-                  className="grid h-9 w-9 place-items-center rounded-lg text-[var(--muted-fg)] hover:bg-[var(--soft)]"
-                >
-                  <Pencil size={14} />
-                </Link>
-              ) : null}
-              <button
-                onClick={() => setRail(false)}
-                aria-label="收起資料欄"
-                title="收起資料欄，讓樂譜用盡寬度"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[var(--muted-fg)] hover:bg-[var(--soft)]"
-              >
-                <PanelRightClose size={14} />
-              </button>
-            </div>
-            {current ? (
-              <StageMetricsPanel item={current} sungKey={sungKey} offset={offset} variant="rail" />
-            ) : null}
-          </aside>
-        ) : null}
-
-        {/* Re-open affordance: without it, collapsing the rail would be a
-            one-way door with no way back. */}
-        {!showList && !railOpen ? (
-          <button
-            onClick={() => setRail(true)}
-            aria-label="展開資料欄"
-            title="展開資料欄"
-            className="absolute right-0 top-1/2 z-10 hidden -translate-y-1/2 rounded-l-lg border border-r-0 border-[var(--border)] bg-[var(--card)]/95 py-3 pl-1 pr-0.5 text-[var(--muted-fg)] shadow-sm backdrop-blur hover:text-[var(--accent)] sm:block"
-          >
-            <PanelRightOpen size={14} />
-          </button>
-        ) : null}
-
-        {/* Compact metrics float above the toggle so the sheet keeps the whole
-            screen; the full panel is one tap away. */}
-        {current ? (
-          <StageMetricsPill
-            item={current}
-            songKey={listKey(current)}
-            hidden={metricsHidden}
-            onToggleHidden={() => setMetricsHidden((v) => !v)}
-            onOpenDetails={() => setDetailsOpen(true)}
-            pushedDown={Boolean(pending)}
-          />
-        ) : null}
-
-        <button
-          onClick={() => setShowList((v) => !v)}
-          className="absolute bottom-28 right-0 z-20 grid min-h-[44px] w-9 place-items-center rounded-l-xl border border-r-0 border-[var(--border)] bg-[var(--card)]/95 text-[var(--muted-fg)] shadow-sm backdrop-blur sm:bottom-32"
-          aria-label="詩歌順序"
+      {/* compact readable upper bar */}
+      {!focusMode ? (
+        <header
+          className={`flex h-11 shrink-0 items-center justify-between gap-1.5 border-b px-2 sm:px-3 ${
+            offline
+              ? 'border-rose-700 bg-rose-600 text-white'
+              : 'border-[var(--border)] bg-[var(--card)]'
+          }`}
         >
-          <ListMusic size={16} />
-        </button>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <Link
+              href={`/lists/?id=${listId}`}
+              aria-label="返回清單"
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg transition-colors ${
+                offline ? 'hover:bg-white/15' : 'text-[var(--fg)] hover:bg-[var(--soft)]'
+              }`}
+            >
+              <ChevronLeft size={20} />
+            </Link>
 
-        {showList ? (
-          <aside className="absolute inset-y-0 right-0 z-30 flex w-64 flex-col border-l border-[var(--border)] bg-[var(--card)]/97 backdrop-blur sm:w-72">
-            <div className="flex items-center gap-1 border-b border-[var(--border)] py-1 pl-3 pr-1.5 text-xs font-medium">
-              <span className="flex-1">詩歌順序</span>
-              {/* Jump straight to editing the list instead of leaving the stage
-                  and hunting for it — the reason people open this panel mid-set. */}
+            {offline ? (
+              <WifiOff size={15} className="shrink-0" aria-label="離線中" />
+            ) : status !== 'subscribed' ? (
+              <span
+                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-amber-500"
+                title="重新連線中"
+              />
+            ) : (
+              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" title="已連線" />
+            )}
+
+            <span className="min-w-0 truncate text-[15px] font-semibold tracking-tight sm:text-base">
+              {current?.songs?.title ?? list?.title ?? '清單沒有詩歌'}
+            </span>
+
+            {sungKey || serviceKey || tempo ? (
+              <span
+                className={`shrink-0 font-mono text-[13px] font-semibold tabular-nums ${
+                  offline ? 'text-white/90' : 'text-[var(--accent)]'
+                }`}
+              >
+                {sungKey || serviceKey}
+                {offset !== 0 ? (offset > 0 ? `+${offset}` : offset) : ''}
+                {tempo ? ` · ${tempo}` : ''}
+                {tempo ? <span className="hidden sm:inline"> BPM</span> : null}
+              </span>
+            ) : null}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            {manual ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setManual(false);
+                  if (liveIndex >= 0) setIndex(liveIndex);
+                }}
+                className="min-h-[34px] rounded-lg bg-[var(--live-soft)] px-2 text-[13px] font-semibold text-[var(--live)]"
+              >
+                <span className="sm:hidden">回 Live</span>
+                <span className="hidden sm:inline">返回 Live</span>
+              </button>
+            ) : isLive ? (
+              <span
+                className={`hidden items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold sm:inline-flex ${
+                  offline ? 'bg-white/20 text-white' : 'bg-[var(--live-soft)] text-[var(--live)]'
+                }`}
+              >
+                <Radio size={11} /> Live
+              </span>
+            ) : null}
+
+            {!isHeld ? (
+              <span className="hidden text-xs font-medium text-amber-500 md:inline">
+                螢幕可能變暗
+              </span>
+            ) : null}
+
+            {current?.flow?.length ? (
+              <button
+                type="button"
+                onClick={toggleRibbon}
+                className={`hidden min-h-[34px] items-center rounded-lg px-2 text-[13px] font-medium transition-colors sm:inline-flex ${
+                  offline
+                    ? 'hover:bg-white/15'
+                    : 'text-[var(--muted-fg)] hover:bg-[var(--soft)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {showRibbon ? '藏流程' : '顯流程'}
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => setFocusMode(true)}
+              className={`hidden min-h-[34px] items-center rounded-lg px-2 text-[13px] font-medium transition-colors sm:inline-flex ${
+                offline
+                  ? 'hover:bg-white/15'
+                  : 'text-[var(--muted-fg)] hover:bg-[var(--soft)] hover:text-[var(--fg)]'
+              }`}
+            >
+              專注
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleDark}
+              aria-label="深色模式"
+              className={`hidden h-9 w-9 place-items-center rounded-lg transition-colors sm:grid ${
+                offline ? 'hover:bg-white/15' : 'text-[var(--muted-fg)] hover:bg-[var(--soft)]'
+              }`}
+            >
+              {dark ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              aria-label="全螢幕"
+              className={`hidden h-9 w-9 place-items-center rounded-lg transition-colors sm:grid ${
+                offline ? 'hover:bg-white/15' : 'text-[var(--muted-fg)] hover:bg-[var(--soft)]'
+              }`}
+            >
+              {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRail(!railOpen)}
+              className={`hidden min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-semibold transition-colors sm:inline-flex ${
+                railOpen
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : offline
+                    ? 'border-white/35 bg-white/10 text-white'
+                    : 'border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:bg-[var(--soft)]'
+              }`}
+            >
+              <ListMusic size={15} />
+              <span>歌單 ({items.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowList((v) => !v)}
+              aria-label="開啟歌單與舞台工具"
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-2.5 text-[13px] font-semibold sm:hidden ${
+                showList
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : offline
+                    ? 'border-white/35 bg-white/10 text-white'
+                    : 'border-[var(--border)] bg-[var(--bg)] text-[var(--fg)]'
+              }`}
+            >
+              <ListMusic size={15} />
+              <span>歌單</span>
+            </button>
+          </div>
+        </header>
+      ) : null}
+
+      {/* horizontal long-flow cue ribbon */}
+      {!focusMode && showRibbon && current ? (
+        <StageFlowRibbon
+          item={current}
+          activeIdx={activeCueIdx}
+          onSelectIdx={setActiveCueIdx}
+          onHide={toggleRibbon}
+        />
+      ) : null}
+
+      {/* main workspace */}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Desktop collapsible left setlist rail */}
+        {!focusMode && railOpen ? (
+          <aside className="hidden w-56 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--card)] sm:flex lg:w-64">
+            <div className="flex items-center gap-1 border-b border-[var(--border)] py-1.5 pl-3 pr-1.5 text-[13px] font-semibold">
+              <span className="min-w-0 flex-1 truncate">本場歌單 ({items.length})</span>
               <Link
                 href={`/lists/?id=${listId}`}
                 aria-label="編輯敬拜清單"
                 title="編輯敬拜清單"
-                className="grid h-9 w-9 place-items-center rounded-lg text-[var(--muted-fg)] hover:bg-[var(--soft)] hover:text-[var(--fg)]"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--muted-fg)] hover:bg-[var(--soft)] hover:text-[var(--fg)]"
               >
                 <Pencil size={14} />
               </Link>
               <button
-                onClick={() => setShowList(false)}
-                aria-label="收起"
-                className="grid h-9 w-9 place-items-center rounded-lg text-[var(--muted-fg)] hover:bg-[var(--soft)]"
+                type="button"
+                onClick={() => setRail(false)}
+                aria-label="收合歌單"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--muted-fg)] hover:bg-[var(--soft)]"
               >
-                <ChevronRight size={15} />
+                <X size={15} />
               </button>
             </div>
-            <ol className="min-h-0 flex-1 overflow-y-auto py-1">
+
+            <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
               {items.map((it, i) => {
                 const active = i === index;
                 const onLive = it.song_id === liveSongId;
+                const k = listKey(it);
+                const t = it.tempo ?? it.songs?.tempo;
                 return (
-                  <li key={it.id} className="flex items-stretch">
+                  <li
+                    key={it.id}
+                    className={`flex items-center gap-1.5 rounded-xl border p-1.5 ${
+                      active
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        : 'border-transparent hover:bg-[var(--soft)]'
+                    }`}
+                  >
                     <button
+                      type="button"
                       onClick={() => {
                         setIndex(i);
                         setManual(true);
-                        setShowList(false);
                       }}
-                      className={`flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-sm ${
-                        active ? 'bg-[var(--soft)] font-medium' : ''
-                      }`}
+                      className="min-w-0 flex-1 text-left"
                     >
-                      <span className="w-4 shrink-0 font-mono text-[10px] text-[var(--muted-fg)]">
-                        {i + 1}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">{it.songs?.title}</span>
-                      {listKey(it) ? (
-                        <span className="shrink-0 font-mono text-[10px] text-[var(--muted-fg)]">
-                          {listKey(it)}
-                        </span>
-                      ) : null}
+                      <div className="truncate text-[14px] font-semibold text-[var(--fg)]">
+                        {i + 1}. {it.songs?.title}
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-xs text-[var(--muted-fg)]">
+                        {[k, t ? `${t} BPM` : ''].filter(Boolean).join(' · ') || '—'}
+                      </div>
                     </button>
-                    {/* Push to every device from the stage — same action as the
-                        list editor, so the leader never has to leave the stage. */}
                     <button
+                      type="button"
                       onClick={() => void pushSong(it.song_id)}
-                      disabled={pushingId === it.id || status === 'offline'}
+                      disabled={pushingId === it.id || offline}
                       aria-label={`推送 ${it.songs?.title ?? ''} 上台`}
-                      className={`my-1 mr-1.5 flex shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                      className={`flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold transition-colors disabled:opacity-40 ${
                         onLive
                           ? 'bg-[var(--live-soft)] text-[var(--live)]'
                           : 'bg-[var(--accent)] text-white hover:brightness-110'
                       }`}
                     >
                       {pushingId === it.id ? (
-                        <Loader2 size={11} className="animate-spin" />
+                        <Loader2 size={12} className="animate-spin" />
                       ) : (
-                        <Radio size={11} />
+                        <Radio size={12} />
                       )}
                       推送
                     </button>
@@ -784,12 +753,282 @@ export default function StagePage() {
                 );
               })}
             </ol>
+
+            {currentTransition || current?.notes ? (
+              <div className="space-y-1 border-t border-[var(--border)] bg-[var(--bg)]/60 p-3 text-xs text-[var(--muted-fg)]">
+                {currentTransition ? (
+                  <p>
+                    <span className="font-semibold text-[var(--fg)]">接下一首：</span>
+                    {currentTransition}
+                    {current?.transition_note ? ` · ${current.transition_note}` : ''}
+                  </p>
+                ) : null}
+                {current?.notes ? (
+                  <p>
+                    <span className="font-semibold text-[var(--fg)]">備註：</span>
+                    {current.notes}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </aside>
         ) : null}
 
-        {live && showPushBadge ? (
-          <div className="pointer-events-none absolute bottom-[5.5rem] left-0 right-0 flex justify-center">
-            <span className="rounded-full bg-black/40 px-3 py-1 text-[10px] text-white backdrop-blur">
+        {/* Dominant Chord Sheet / Lyrics Canvas */}
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {plan === 'sheet' ? (
+            <SheetViewer
+              urls={urls}
+              pageNumbers={pagePaths}
+              dark={dark}
+              pageIndex={sheetPage}
+              hideFooter
+              onPageChange={(i, total) => {
+                setSheetPage(i);
+                setPageInfo({ index: i, total });
+              }}
+              className="p-0.5 sm:p-2"
+            />
+          ) : (
+            <>
+              {/* Sticky slim transpose & lyric font bar */}
+              {!focusMode ? (
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card)] px-3 py-1.5">
+                  {sungKey ? (
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg)]">
+                        <button
+                          type="button"
+                          onClick={() => setOffset((v) => v - 1)}
+                          aria-label="降半音"
+                          className="grid h-9 w-9 place-items-center rounded-l-lg text-[15px] font-semibold text-[var(--fg)] hover:bg-[var(--soft)]"
+                        >
+                          −
+                        </button>
+                        <span className="min-w-14 px-2 text-center font-mono text-sm font-semibold text-[var(--accent)]">
+                          {sungKey}
+                          {offset !== 0 ? (
+                            <span className="ml-1 text-xs text-[var(--muted-fg)]">
+                              ({offset > 0 ? `+${offset}` : offset})
+                            </span>
+                          ) : null}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setOffset((v) => v + 1)}
+                          aria-label="升半音"
+                          className="grid h-9 w-9 place-items-center rounded-r-lg text-[15px] font-semibold text-[var(--fg)] hover:bg-[var(--soft)]"
+                        >
+                          +
+                        </button>
+                      </div>
+                      {offset !== 0 && serviceKey ? (
+                        <span className="hidden font-mono text-xs text-[var(--muted-fg)] sm:inline">
+                          原調 {serviceKey}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <span className="text-[13px] font-medium text-[var(--muted-fg)]">純歌詞模式</span>
+                  )}
+
+                  <div className="flex items-center gap-1.5">
+                    {chordKey ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowChords((v) => !v)}
+                        aria-label="切換和弦"
+                        className="inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[13px] font-medium text-[var(--fg)] hover:bg-[var(--soft)]"
+                      >
+                        {showChords ? <Eye size={14} /> : <EyeOff size={14} />}
+                        <span>{showChords ? '藏和弦' : '顯和弦'}</span>
+                      </button>
+                    ) : null}
+                    <div className="flex items-center rounded-lg border border-[var(--border)] bg-[var(--bg)]">
+                      <button
+                        type="button"
+                        onClick={() => stepLyricFont(-2, effectiveFont)}
+                        disabled={effectiveFont <= 14}
+                        aria-label="縮小字體"
+                        className="grid h-9 w-9 place-items-center rounded-l-lg text-[13px] font-semibold text-[var(--fg)] hover:bg-[var(--soft)] disabled:opacity-35"
+                      >
+                        A−
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stepLyricFont(2, effectiveFont)}
+                        disabled={effectiveFont >= 28}
+                        aria-label="放大字體"
+                        className="grid h-9 w-9 place-items-center rounded-r-lg border-l border-[var(--border)] text-[13px] font-semibold text-[var(--fg)] hover:bg-[var(--soft)] disabled:opacity-35"
+                      >
+                        A+
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-10">
+                <div className="mx-auto max-w-3xl">
+                  <ChordLyrics
+                    lyrics={displayLyrics}
+                    showChords={showChords}
+                    style={{ fontSize: `${effectiveFont}px` }}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Mobile bottom drawer: Setlist + stage utilities + notes */}
+        {showList ? (
+          <div
+            onClick={() => setShowList(false)}
+            className="absolute inset-0 z-30 flex flex-col justify-end bg-black/45 sm:hidden"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[75dvh] flex-col overflow-hidden rounded-t-2xl border-t border-[var(--border)] bg-[var(--card)] pb-[env(safe-area-inset-bottom)] shadow-xl"
+            >
+              <div className="flex items-center gap-1 border-b border-[var(--border)] py-2 pl-4 pr-2">
+                <span className="flex-1 text-[15px] font-semibold">
+                  歌單與舞台工具 ({items.length})
+                </span>
+                <Link
+                  href={`/lists/?id=${listId}`}
+                  aria-label="編輯敬拜清單"
+                  className="grid h-10 w-10 place-items-center rounded-lg text-[var(--muted-fg)] hover:bg-[var(--soft)]"
+                >
+                  <Pencil size={16} />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setShowList(false)}
+                  aria-label="關閉面板"
+                  className="grid h-10 w-10 place-items-center rounded-lg text-[var(--muted-fg)] hover:bg-[var(--soft)]"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 border-b border-[var(--border)] px-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusMode(true);
+                    setShowList(false);
+                  }}
+                  className="min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-[13px] font-medium"
+                >
+                  專注模式
+                </button>
+                {current?.flow?.length ? (
+                  <button
+                    type="button"
+                    onClick={toggleRibbon}
+                    className="min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-[13px] font-medium"
+                  >
+                    {showRibbon ? '隱藏段落流程' : '顯示段落流程'}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={toggleDark}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-[13px] font-medium"
+                >
+                  {dark ? <Sun size={14} /> : <Moon size={14} />}
+                  <span>{dark ? '淺色' : '深色'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreen()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-[13px] font-medium"
+                >
+                  {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                  <span>{isFullscreen ? '退出全螢幕' : '全螢幕'}</span>
+                </button>
+              </div>
+
+              <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2.5">
+                {items.map((it, i) => {
+                  const active = i === index;
+                  const onLive = it.song_id === liveSongId;
+                  const k = listKey(it);
+                  const t = it.tempo ?? it.songs?.tempo;
+                  const tr = transitionLabel(it.transition);
+                  return (
+                    <li
+                      key={it.id}
+                      className={`flex items-center gap-2 rounded-xl border p-1.5 ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-transparent bg-[var(--bg)]/40'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIndex(i);
+                          setManual(true);
+                          setShowList(false);
+                        }}
+                        className="min-h-[44px] min-w-0 flex-1 px-1.5 text-left"
+                      >
+                        <div className="truncate text-[15px] font-semibold">
+                          {i + 1}. {it.songs?.title}
+                        </div>
+                        <div className="truncate font-mono text-xs text-[var(--muted-fg)]">
+                          {[k, t ? `${t} BPM` : '', tr ? `→ ${tr}` : ''].filter(Boolean).join(' · ')}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void pushSong(it.song_id)}
+                        disabled={pushingId === it.id || offline}
+                        aria-label={`推送 ${it.songs?.title ?? ''} 上台`}
+                        className={`flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg px-3 text-[13px] font-semibold disabled:opacity-40 ${
+                          onLive
+                            ? 'bg-[var(--live-soft)] text-[var(--live)]'
+                            : 'bg-[var(--accent)] text-white'
+                        }`}
+                      >
+                        {pushingId === it.id ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <Radio size={13} />
+                        )}
+                        推送
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+
+              {currentTransition || current?.notes ? (
+                <div className="space-y-1 border-t border-[var(--border)] bg-[var(--bg)]/60 px-3.5 py-2.5 text-[13px] text-[var(--muted-fg)]">
+                  {currentTransition ? (
+                    <p>
+                      <span className="font-semibold text-[var(--fg)]">接下一首：</span>
+                      {currentTransition}
+                      {current?.transition_note ? ` · ${current.transition_note}` : ''}
+                    </p>
+                  ) : null}
+                  {current?.notes ? (
+                    <p>
+                      <span className="font-semibold text-[var(--fg)]">備註：</span>
+                      {current.notes}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {live && showPushBadge && !pending ? (
+          <div className="pointer-events-none absolute bottom-3 left-0 right-0 z-20 flex justify-center">
+            <span className="rounded-full bg-black/55 px-3 py-1 text-xs text-white backdrop-blur">
               {live.pushed_by_name ? `由 ${live.pushed_by_name} 推送 · ` : ''}
               {relativeTime(live.updated_at)}
             </span>
@@ -797,112 +1036,165 @@ export default function StagePage() {
         ) : null}
       </div>
 
-      {/* bottom bar */}
-      <div className="flex shrink-0 items-center gap-0.5 border-t border-[var(--border)] px-1.5 pb-[env(safe-area-inset-bottom)] [height:calc(3.66rem+env(safe-area-inset-bottom))]">
-        <button
-          onClick={() => go(-1)}
-          disabled={index <= 0}
-          aria-label="上一首"
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--card)] text-[var(--fg)] transition-colors hover:bg-[var(--hover)] disabled:opacity-35 disabled:hover:bg-[var(--card)]"
-        >
-          <ChevronLeft size={24} strokeWidth={2.25} />
-        </button>
+      {/* compact readable lower dock */}
+      {!focusMode ? (
+        <div className="shrink-0 border-t border-[var(--border)] bg-[var(--card)] px-1.5 pb-[env(safe-area-inset-bottom)] sm:px-3">
+          <div className="flex h-[50px] items-center justify-between gap-1 sm:gap-2">
+            {/* Left: Prev Song + Page Controls (or song counter) */}
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => go(-1)}
+                disabled={index <= 0}
+                aria-label="上一首"
+                className="flex h-10 min-w-10 items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-[13px] font-semibold text-[var(--fg)] transition-colors hover:bg-[var(--soft)] disabled:opacity-35"
+              >
+                <ChevronLeft size={18} strokeWidth={2.25} />
+                <span className="hidden sm:inline">上一首</span>
+              </button>
 
-        <div className="min-w-0 flex-1 text-center leading-tight">
-          {/* Title with the song's key beside it: the key is what a player checks
-              most often, and hiding it in the second line made people open the
-              metrics panel just to read it. */}
-          <p className="flex items-center justify-center gap-1.5 truncate text-sm font-medium">
-            <span className="truncate">{current?.songs?.title ?? '清單沒有詩歌'}</span>
-            {serviceKey ? (
-              <span className="shrink-0 rounded bg-[var(--soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
-                {sungKey || serviceKey}
-              </span>
+              {plan === 'sheet' && pageInfo.total > 1 ? (
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setSheetPage((p) => Math.max(0, p - 1))}
+                    disabled={pageInfo.index <= 0}
+                    aria-label="上一頁"
+                    className="grid h-9 w-8 place-items-center rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:bg-[var(--soft)] disabled:opacity-35"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <span className="min-w-[34px] text-center font-mono text-[13px] font-semibold tabular-nums">
+                    {pageInfo.index + 1}/{pageInfo.total}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSheetPage((p) => Math.min(pageInfo.total - 1, p + 1))}
+                    disabled={pageInfo.index >= pageInfo.total - 1}
+                    aria-label="下一頁"
+                    className="grid h-9 w-8 place-items-center rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:bg-[var(--soft)] disabled:opacity-35"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              ) : items.length ? (
+                <span className="px-1 font-mono text-[13px] tabular-nums text-[var(--muted-fg)]">
+                  {index + 1}/{items.length}
+                </span>
+              ) : null}
+            </div>
+
+            {/* Center: Desktop / iPad Landscape ONLY Next-Song + Transition Cue */}
+            {nextItem ? (
+              <button
+                type="button"
+                onClick={() => go(1)}
+                title={`跳至下一首：${nextItem.songs?.title ?? ''}`}
+                className="hidden max-w-[280px] min-w-0 items-center gap-1.5 truncate rounded-full bg-[var(--soft)] px-3 py-1.5 text-[13px] text-[var(--muted-fg)] transition-colors hover:text-[var(--fg)] md:inline-flex"
+              >
+                <span className="shrink-0">下一首</span>
+                <span className="truncate font-semibold text-[var(--fg)]">
+                  {nextItem.songs?.title}
+                </span>
+                {nextTransition ? (
+                  <span className="shrink-0 text-[var(--accent)]">· {nextTransition}</span>
+                ) : null}
+              </button>
             ) : null}
-          </p>
-          <p className="truncate text-[10px] text-[var(--muted-fg)]">
-            {items.length ? `${index + 1} / ${items.length}` : ''}
-            {plan === 'sheet' && pageInfo.total > 1
-              ? ` · 第 ${pageInfo.index + 1}/${pageInfo.total} 頁`
-              : ''}
-            {current?.notes ? ` · ${current.notes}` : ''}
-          </p>
+
+            {/* Right: Sheet|Lyrics + Direct Push + Next Song */}
+            <div className="flex shrink-0 items-center gap-1">
+              {hasSheet ? (
+                <div
+                  role="group"
+                  aria-label="切換樂譜或歌詞"
+                  className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewChosen(true);
+                      setView('sheet');
+                    }}
+                    className={`h-9 rounded-md px-2 text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                      plan === 'sheet'
+                        ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm'
+                        : 'text-[var(--muted-fg)] hover:text-[var(--fg)]'
+                    }`}
+                  >
+                    樂譜
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewChosen(true);
+                      setView('lyrics');
+                    }}
+                    className={`h-9 rounded-md px-2 text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                      plan === 'lyrics'
+                        ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm'
+                        : 'text-[var(--muted-fg)] hover:text-[var(--fg)]'
+                    }`}
+                  >
+                    歌詞
+                  </button>
+                </div>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => current && void pushSong(current.song_id)}
+                disabled={offline || !current || pushingId === current?.id}
+                aria-label="推送目前詩歌到台上"
+                className={`flex h-10 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[13px] font-semibold whitespace-nowrap transition-colors disabled:opacity-40 sm:px-3 ${
+                  isLive
+                    ? 'bg-[var(--live-soft)] text-[var(--live)]'
+                    : 'bg-[var(--accent)] text-white hover:brightness-110'
+                }`}
+              >
+                {pushingId === current?.id ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Radio size={14} className="hidden sm:inline" />
+                )}
+                <span>推送</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => go(1)}
+                disabled={index >= items.length - 1}
+                aria-label="下一首"
+                className="flex h-10 min-w-10 items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-[13px] font-semibold text-[var(--fg)] transition-colors hover:bg-[var(--soft)] disabled:opacity-35"
+              >
+                <span className="hidden sm:inline">下一首</span>
+                <ChevronRight size={18} strokeWidth={2.25} />
+              </button>
+            </div>
+          </div>
         </div>
-
-        <button
-          onClick={() => go(1)}
-          disabled={index >= items.length - 1}
-          aria-label="下一首"
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--card)] text-[var(--fg)] transition-colors hover:bg-[var(--hover)] disabled:opacity-35 disabled:hover:bg-[var(--card)]"
-        >
-          <ChevronRight size={24} strokeWidth={2.25} />
-        </button>
-
-        {nextItem ? (
+      ) : (
+        <>
           <button
-            onClick={() => go(1)}
-            title={`跳至下一首：${nextItem.songs?.title ?? ''}`}
-            className="hidden max-w-[260px] shrink-0 items-center gap-1 truncate rounded-full bg-[var(--soft)] px-2.5 py-1 text-[11px] text-[var(--muted-fg)] transition-colors hover:text-[var(--fg)] md:inline-flex"
+            type="button"
+            onClick={() => setFocusMode(false)}
+            className="absolute right-3 top-3 z-30 min-h-[40px] rounded-full bg-black/75 px-3.5 text-[13px] font-semibold text-white shadow-md backdrop-blur hover:bg-black/85"
           >
-            <span className="shrink-0 text-[10px] opacity-75">下一首</span>
-            <span className="truncate font-medium text-[var(--fg)]">{nextItem.songs?.title}</span>
-            {nextTransition ? (
-              <span className="shrink-0 text-[var(--accent)]">· {nextTransition}</span>
-            ) : null}
+            退出專注
           </button>
-        ) : null}
-
-        <div className="mx-0.5 h-6 w-px bg-[var(--border)]" />
-
-        {hasSheet ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="!px-2"
-            onClick={() => {
-              // Record the choice so the per-song default stops overriding it.
-              setViewChosen(true);
-              setView(plan === 'sheet' ? 'lyrics' : 'sheet');
-            }}
-            aria-label={plan === 'sheet' ? '顯示歌詞' : '顯示樂譜'}
-          >
-            {plan === 'sheet' ? <FileText size={16} /> : <FileImage size={16} />}
-          </Button>
-        ) : null}
-
-        {chordKey && plan === 'lyrics' ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="!px-2"
-            onClick={() => setShowChords((v) => !v)}
-            aria-label="切換和弦"
-          >
-            {showChords ? <Eye size={16} /> : <EyeOff size={16} />}
-          </Button>
-        ) : null}
-
-        <Button variant="ghost" size="sm" onClick={toggleDark} className="!px-2" aria-label="深色模式">
-          {dark ? <Sun size={16} /> : <Moon size={16} />}
-        </Button>
-
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => void toggleFullscreen()}
-          className="!px-2"
-          aria-label="全螢幕"
-        >
-          {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-        </Button>
-
-        <Link href={`/lists/?id=${listId}`}>
-          <Button variant="ghost" size="sm" className="!px-2" aria-label="關閉舞台">
-            <X size={16} />
-          </Button>
-        </Link>
-      </div>
-
+          {items.length ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[3px] bg-[var(--border)]"
+            >
+              <div
+                className="h-full bg-[var(--accent)] transition-all"
+                style={{ width: `${Math.round(((index + 1) / items.length) * 100)}%` }}
+              />
+            </div>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

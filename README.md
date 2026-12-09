@@ -15,11 +15,11 @@ The interface is **Traditional Chinese only** for now. The code and this documen
 ## What it does
 
 - **Song library** — upload a chord-sheet PDF or a photo of one. It gets converted to compressed WebP pages, and page one is read by OCR to pull out lyrics and chords.
-- **Worship lists** — order the songs, set each one's key, tempo, and section flow, and add transition notes.
-- **Realtime push** — the leader taps push; every stage device switches to that song at the same moment.
-- **Stage display** — large lyrics with chords above each syllable, a key transposer, and a section counter so you know how many choruses are left.
-- **Offline** — songs and lists are cached. If the church Wi-Fi drops mid-set, the screens keep working.
-- **Share links** — send a read-only link to a guest musician who does not have an account.
+- **Worship lists** — order songs by dragging or step buttons, set each song's key, tempo, arrangement flow, and transition notes, clone past lists in one tap, and monitor offline cache readiness per setlist.
+- **Realtime push** — the leader taps push; a non-disruptive floating offer banner appears above every teammate's bottom bar so nobody gets yanked mid-verse, while desktop rails also offer 1-tap push per song.
+- **Stage display** — built to give chord sheets maximum room: compact top/bottom transport bars, a horizontally scrollable arrangement cue ribbon with per-section dynamics and remarks, Focus Mode to hide chrome mid-song, pinch/double-tap zoom (keeping sheets crisp white even in dark mode), sticky per-device transposition and `A−/A+` lyric sizing, desktop-only next-song transition cues, and Bluetooth pedal shortcuts (`PageUp`/`PageDown`/`Arrow`/`Space`).
+- **Offline** — songs and lists are cached via IndexedDB and a v2 service worker. If the church Wi-Fi drops mid-set, cached sheets and lyrics stay usable.
+- **Share links & quick guide** — send a read-only link to a guest musician without an account, and open the built-in `?` Quick Guide anytime for onboarding.
 
 ## The problem
 
@@ -31,12 +31,12 @@ Sync Worship replaces the stack. One person builds the list, everyone else reads
 
 ## How to use it
 
-1. **Sign in.** The team shares one account. After signing in, name your device in Settings — that name appears when you push, so people know where it came from.
+1. **Sign in.** The team shares one account. After signing in, name your device in Settings — that name appears when you push, so people know where it came from. Tap `?` anytime for the Quick Guide.
 2. **Add a song.** Upload the chord sheet. Check what OCR read — the sheet image is always there, so you can compare. Fix the lyrics if needed.
-3. **Edit the lyrics** with chords written inline: `[G]奇異恩典 [C]何等甘甜`. The chord toolbar sits above the field, and on a desktop a panel sits beside it with every chord in the current key.
-4. **Build a list.** Add songs, drag to reorder, then set each song's key, tempo, section flow, and transitions.
-5. **Open the list on stage.** Tap 推送 (push) and the current song appears on every device.
-6. **Transpose as needed.** Each screen can move the key up or down without affecting anyone else.
+3. **Edit the lyrics** with chords written inline: `[G]奇異恩典 [C]何等甘甜`. Switch between `編輯` and `預覽` tabs anytime. The chord toolbar sits above the field, and on a desktop a panel sits beside it with every chord in the current key.
+4. **Build a list.** Add songs, drag or use `↑`/`↓` buttons to reorder, clone past setlists, and set each song's key, tempo, section flow, and transitions while watching the offline cache readiness indicator.
+5. **Open the list on stage.** Tap `推送` (push) to broadcast the active song; receivers see a floating bottom banner to switch when ready. Tap any section in the horizontal flow ribbon to read its dynamic and remark, or tap `專注` for a distraction-free sheet.
+6. **Transpose & zoom as needed.** Each screen can switch between sheets and lyrics, pinch/double-tap zoom white-paper chord sheets, adjust `A−/A+` lyric font size, or step the key up and down per device without affecting anyone else.
 
 ## Transpose without touching the chart
 
@@ -146,7 +146,7 @@ have to exist somewhere.
 
 Next.js (static export) · Supabase (Postgres, Auth, Storage, Realtime) · Cloudflare Workers · Tesseract.js for OCR · pdf.js for PDF rendering · opencc-js for Simplified-to-Traditional conversion.
 
-Deliberate constraints: 10 MB upload cap, 1100 px WebP output, 30 page PDF limit, one shared team account, no original file retention.
+Deliberate constraints & hardening: 10 MB upload cap, 1100 px WebP output (quality 80), 30 page PDF limit, one shared team account, no original file retention, hardened static HTTP security headers (`public/_headers`), and Supabase RLS/storage policies in `supabase/setup.sql`.
 
 ---
 
