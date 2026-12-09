@@ -44,6 +44,11 @@ export function StageFlowRibbon({
     ? `${activeStep.section}${activeStep.count && activeStep.count > 1 ? `x${activeStep.count}` : ''}`
     : '';
   const activeRemark = activeStep?.remark?.trim() || item.notes?.trim() || '';
+  const nextStep = flow[safeIdx + 1];
+  const nextLabel = nextStep
+    ? `${nextStep.section}${nextStep.count && nextStep.count > 1 ? `x${nextStep.count}` : ''}`
+    : '';
+  const showNextPreview = Boolean(nextLabel && activeRemark.length <= 24);
 
   const scrollByStep = (dir: -1 | 1) => {
     scrollerRef.current?.scrollBy({ left: dir * 200, behavior: 'smooth' });
@@ -125,6 +130,11 @@ export function StageFlowRibbon({
             </span>
           ) : null}
           {activeRemark ? <span className="text-[var(--muted-fg)]">：{activeRemark}</span> : null}
+          {showNextPreview ? (
+            <span className="ml-1.5 text-[var(--muted-fg)]">
+              → <span className="font-medium text-[var(--fg)]">{nextLabel}</span>
+            </span>
+          ) : null}
         </p>
         <div className="flex shrink-0 items-center gap-2">
           <span className="font-mono text-xs tabular-nums text-[var(--muted-fg)]">
