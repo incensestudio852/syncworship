@@ -1,4 +1,5 @@
 import { CFG } from '@/config';
+import { deletePageBytes, invalidateSheetMeta, savePageBytes } from './offlineCache';
 import { supabase } from './supabase';
 
 export const BUCKET = 'sheets';
@@ -26,10 +27,12 @@ export async function uploadSheetPages(
         cacheControl: '31536000',
       });
       if (error) throw new Error(`第 ${page} 頁上傳失敗：${error.message}`);
+      void savePageBytes(path, blobs[i]);
       out[i] = { path, page_number: page };
     }
   });
   await Promise.all(workers);
+  invalidateSheetMeta(songId);
   return out;
 }
 
@@ -80,7 +83,9 @@ export async function deleteSongWithFiles(songId: string): Promise<void> {
     const paths = list.map((f) => `${songId}/${f.name}`);
     const { error: rmErr } = await sb.storage.from(BUCKET).remove(paths);
     if (rmErr) throw new Error(`刪除樂譜檔案失敗：${rmErr.message}`);
+    await Promise.all(paths.map((p) => deletePageBytes(p)));
   }
+  invalidateSheetMeta(songId);
 
   const { error: rowErr } = await sb.from('songs').delete().eq('id', songId);
   if (rowErr) throw new Error(`刪除詩歌失敗：${rowErr.message}`);
@@ -90,4 +95,7 @@ export async function removeSheetPages(paths: string[]): Promise<void> {
   if (!paths.length) return;
   const { error } = await supabase().storage.from(BUCKET).remove(paths);
   if (error) throw new Error(`刪除樂譜檔案失敗：${error.message}`);
+  await Promise.all(paths.map((p) => deletePageBytes(p)));
+  const songIds = new Set(paths.map((p) => p.split('/')[0]).filter(Boolean));
+  songIds.forEach((id) => invalidateSheetMeta(id));
 }

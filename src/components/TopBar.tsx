@@ -30,16 +30,19 @@ export function TopBar() {
           <span className="hidden whitespace-nowrap text-[15px] min-[430px]:inline sm:text-base">Sync Worship</span>
         </Link>
 
-        <nav className="ml-1 flex items-center gap-0.5 sm:ml-4 sm:gap-1">
+        <nav
+          aria-label="主要導覽"
+          className="ml-1 inline-flex items-center gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--card)] p-0.5 sm:ml-4"
+        >
           {nav.map((n) => {
             const active = n.href === '/' ? pathname === '/' : pathname.startsWith(n.href);
             return (
               <Link
                 key={n.href}
                 href={n.href}
-                className={`flex min-h-[40px] items-center whitespace-nowrap rounded-lg px-2.5 text-sm transition-colors sm:px-3.5 ${
+                className={`flex min-h-[36px] items-center whitespace-nowrap rounded-lg px-2.5 text-sm transition-colors sm:px-3.5 ${
                   active
-                    ? 'bg-[var(--soft)] font-medium text-[var(--fg)]'
+                    ? 'bg-[var(--soft)] font-semibold text-[var(--fg)]'
                     : 'text-[var(--muted-fg)] hover:text-[var(--fg)]'
                 }`}
               >

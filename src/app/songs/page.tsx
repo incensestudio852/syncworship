@@ -116,11 +116,8 @@ export default function SongsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">詩歌庫</h1>
-          <p className="mt-0.5 text-sm text-[var(--muted-fg)]">以歌名、歌詞或標籤搜尋詩歌；加入新樂譜</p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">詩歌庫</h1>
         <Link href="/songs/new/">
           <Button variant="primary">
             <Plus size={16} /> 新增詩歌
@@ -210,26 +207,36 @@ export default function SongsPage() {
       ) : null}
 
       {!searching ? (
-        <div className="flex items-center gap-1 text-xs">
-          {(
-            [
-              ['recent', '最近更新'],
-              ['title', '按名稱'],
-            ] as [SortMode, string][]
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              onClick={() => setSort(k)}
-              className={`flex min-h-[36px] items-center rounded-full px-3 transition-colors ${
-                sort === k
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'bg-[var(--soft)] text-[var(--muted-fg)]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-          {recent ? <span className="ml-1 text-[var(--muted-fg)]">共 {totalCount ?? recent.length} 首</span> : null}
+        <div className="flex items-center justify-between gap-2">
+          <div
+            role="group"
+            aria-label="排序方式"
+            className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--card)] p-0.5 text-[13px]"
+          >
+            {(
+              [
+                ['recent', '最近更新'],
+                ['title', '按名稱'],
+              ] as [SortMode, string][]
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setSort(k)}
+                className={`min-h-[34px] rounded-lg px-3 transition-colors ${
+                  sort === k
+                    ? 'bg-[var(--soft)] font-semibold text-[var(--fg)]'
+                    : 'text-[var(--muted-fg)] hover:text-[var(--fg)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {recent ? (
+            <span className="ml-auto font-mono text-xs tabular-nums text-[var(--muted-fg)]">
+              共 {totalCount ?? recent.length} 首
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -274,22 +281,30 @@ export default function SongsPage() {
               <li key={s.id}>
                 <Link
                   href={`/songs/detail/?id=${s.id}`}
-                  className="flex items-center gap-3 px-3.5 py-3 hover:bg-[var(--soft)]"
+                  className="flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-[var(--soft)]"
                 >
+                  <span
+                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl font-mono text-[13px] font-semibold ${
+                      s.original_key
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'bg-[var(--soft)] text-[var(--muted-fg)]'
+                    }`}
+                  >
+                    {s.original_key || '—'}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{highlight(s.title, q)}</p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-[var(--muted-fg)]">
-                      {s.original_key ? (
-                        <span className="font-mono">{s.original_key}</span>
-                      ) : null}
-                      {s.source ? <span>{highlight(s.source, q)}</span> : null}
-                      {s.tags?.length ? <span>{highlight(s.tags.slice(0, 3).join('、'), q)}</span> : null}
-                    </p>
+                    {s.source || s.tags?.length ? (
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-[var(--muted-fg)]">
+                        {s.source ? <span>{highlight(s.source, q)}</span> : null}
+                        {s.tags?.length ? <span>{highlight(s.tags.slice(0, 3).join('、'), q)}</span> : null}
+                      </p>
+                    ) : null}
                     {/* Say why this row matched: an unexplained lyrics hit looks
                         like a broken search. */}
                     {searching && !titleHitIds.has(s.id) ? (
-                      <p className="mt-1 flex items-start gap-1 text-[11px] text-[var(--accent)]">
-                        <span className="shrink-0 rounded bg-[var(--accent-soft)] px-1 text-[10px]">
+                      <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--accent)]">
+                        <span className="shrink-0 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-xs font-medium">
                           歌詞
                         </span>
                         <span className="truncate">

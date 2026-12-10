@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { supabase, type ListItem, type WorshipList } from '@/lib/supabase';
 import { useLiveState } from '@/hooks/useLiveState';
-import { useSongSheets, prefetchSongPages } from '@/hooks/useSongData';
+import { useSongSheets, prefetchSongsPages } from '@/hooks/useSongData';
 import { useRealtimeChannel, type Channel, type ConnStatus } from '@/hooks/useRealtimeChannel';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useDarkMode } from '@/hooks/useDarkMode';
@@ -390,13 +390,12 @@ export default function StagePage() {
   const preferred: View = 'sheet';
   const plan: View = sheetsLoading ? view : !hasSheet ? 'lyrics' : viewChosen ? view : preferred;
 
-  // Preload neighbours so a push never waits on the network.
+  // Batch-warm the entire setlist so stage song switches are instant.
+  const setlistSongKey = useMemo(() => items.map((i) => i.song_id).join(','), [items]);
   useEffect(() => {
-    const n = items[index + 1]?.song_id;
-    const p = items[index - 1]?.song_id;
-    if (n) void prefetchSongPages(n);
-    if (p) void prefetchSongPages(p);
-  }, [items, index]);
+    if (!setlistSongKey) return;
+    void prefetchSongsPages(setlistSongKey.split(','));
+  }, [setlistSongKey]);
 
   // ---------------- controls ----------------
   const fullscreenRef = useRef<() => void>(() => {});
@@ -783,6 +782,7 @@ export default function StagePage() {
               dark={dark}
               pageIndex={sheetPage}
               hideFooter
+              loading={sheetsLoading}
               onPageChange={(i, total) => {
                 setSheetPage(i);
                 setPageInfo({ index: i, total });

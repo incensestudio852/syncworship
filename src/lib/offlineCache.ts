@@ -4,12 +4,29 @@
  * - JSON (list + items + songs) is cached as plain responses.
  * - Sheet BYTES are cached by storage path. Signed URLs are NEVER cached (they expire).
  */
-import type { ListItem, Song, WorshipList } from './supabase';
+import type { ListItem, Song, SongSheet, WorshipList } from './supabase';
 
 const CACHE = 'worship-offline-v1';
 
 const listKey = (listId: string) => `/__offline/list/${listId}.json`;
 const pageKey = (path: string) => `/__offline/page/${encodeURIComponent(path)}`;
+const sheetsMetaKey = (songId: string) => `/__offline/sheets/${songId}.json`;
+
+const sheetMetaMem = new Map<string, SongSheet[]>();
+
+export function getCachedSheetMeta(songId: string): SongSheet[] | undefined {
+  return sheetMetaMem.get(songId);
+}
+
+export function setCachedSheetMeta(songId: string, rows: SongSheet[]): void {
+  if (!songId) return;
+  sheetMetaMem.set(songId, rows);
+}
+
+export function invalidateSheetMeta(songId?: string): void {
+  if (songId) sheetMetaMem.delete(songId);
+  else sheetMetaMem.clear();
+}
 
 export type CachedList = {
   list: WorshipList;
@@ -82,6 +99,48 @@ export async function hasPageBytes(path: string): Promise<boolean> {
   }
 }
 
+export async function deletePageBytes(path: string): Promise<void> {
+  if (!hasCaches()) return;
+  try {
+    const cache = await caches.open(CACHE);
+    await cache.delete(pageKey(path));
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function saveSongSheetsMeta(songId: string, rows: SongSheet[]): Promise<void> {
+  if (!songId) return;
+  setCachedSheetMeta(songId, rows);
+  if (!hasCaches()) return;
+  try {
+    const cache = await caches.open(CACHE);
+    await cache.put(
+      sheetsMetaKey(songId),
+      new Response(JSON.stringify(rows), { headers: { 'content-type': 'application/json' } }),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function readSongSheetsMeta(songId: string): Promise<SongSheet[] | null> {
+  if (!songId) return null;
+  const mem = getCachedSheetMeta(songId);
+  if (mem !== undefined) return mem;
+  if (!hasCaches()) return null;
+  try {
+    const cache = await caches.open(CACHE);
+    const res = await cache.match(sheetsMetaKey(songId));
+    if (!res) return null;
+    const rows = (await res.json()) as SongSheet[];
+    setCachedSheetMeta(songId, rows);
+    return rows;
+  } catch {
+    return null;
+  }
+}
+
 export async function dropListCache(listId: string): Promise<void> {
   if (!hasCaches()) return;
   try {
@@ -93,6 +152,7 @@ export async function dropListCache(listId: string): Promise<void> {
 }
 
 export async function clearOfflineCache(): Promise<void> {
+  invalidateSheetMeta();
   if (!hasCaches()) return;
   await caches.delete(CACHE);
 }

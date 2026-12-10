@@ -495,23 +495,23 @@ export default function ListEditorPage() {
           </span>
           {cacheStatus && cacheStatus.totalSongs > 0 ? (
             <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs tabular-nums ${
                 cacheStatus.cachedSongs === cacheStatus.totalSongs
                   ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
                   : 'bg-[var(--soft)] text-[var(--muted-fg)]'
               }`}
             >
-              {cacheStatus.cachedSongs === cacheStatus.totalSongs ? <Check size={11} /> : null}
-              已離線快取 {cacheStatus.cachedSongs}/{cacheStatus.totalSongs} 首
+              {cacheStatus.cachedSongs === cacheStatus.totalSongs ? <Check size={12} /> : null}
+              快取 {cacheStatus.cachedSongs}/{cacheStatus.totalSongs}
             </span>
           ) : null}
           {savingItemId ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--soft)] px-2 py-0.5 text-[11px]">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--soft)] px-2 py-0.5 text-xs">
               儲存中…
             </span>
           ) : justSaved ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-400">
-              <Check size={11} /> 已儲存
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs text-emerald-700 dark:text-emerald-400">
+              <Check size={12} /> 已儲存
             </span>
           ) : null}
         </div>
@@ -536,15 +536,7 @@ export default function ListEditorPage() {
         </Card>
       ) : null}
 
-      <Card className="p-3">
-        <SongSearch onPick={(s) => void addSong(s)} placeholder="搜尋並加入詩歌…" />
-      </Card>
-
-      {items.length > 1 ? (
-        <p className="text-center text-[11px] text-[var(--muted-fg)]">
-          拖曳把手或按 ↑ ↓ 調整次序
-        </p>
-      ) : null}
+      <SongSearch onPick={(s) => void addSong(s)} placeholder="搜尋並加入詩歌…" />
 
       {items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border)] px-4 py-12 text-center">
@@ -564,7 +556,7 @@ export default function ListEditorPage() {
                 }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => onDrop(index)}
-                className={`group flex items-start gap-2 rounded-3xl border px-2 py-2.5 transition-colors ${
+                className={`group flex items-start gap-2 rounded-2xl border px-2 py-2.5 transition-colors ${
                   isLive
                     ? 'border-[var(--live)]/40 bg-[var(--live-soft)]'
                     : 'border-[var(--border)] bg-[var(--card)] hover:bg-[var(--hover)]'
@@ -588,7 +580,7 @@ export default function ListEditorPage() {
                       size={12}
                       className="hidden opacity-50 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:block"
                     />
-                    <span className="font-mono text-[11px] leading-none tabular-nums [@media(hover:hover)]:hidden">
+                    <span className="font-mono text-xs leading-none tabular-nums [@media(hover:hover)]:hidden">
                       {index + 1}
                     </span>
                   </div>
@@ -601,17 +593,17 @@ export default function ListEditorPage() {
                   >
                     <ChevronDown size={13} />
                   </button>
-                  <span className="hidden font-mono text-[10px] leading-none tabular-nums opacity-70 [@media(hover:hover)]:block">
+                  <span className="hidden font-mono text-xs leading-none tabular-nums opacity-70 [@media(hover:hover)]:block">
                     {index + 1}
                   </span>
                 </div>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <p className="truncate text-sm font-medium">{item.songs?.title ?? '（已刪除）'}</p>
+                    <p className="truncate text-[15px] font-medium">{item.songs?.title ?? '（已刪除）'}</p>
                     {isLive ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--live)] px-1.5 py-[1px] text-[9px] font-semibold uppercase tracking-wide text-white">
-                        <span className="h-[4px] w-[4px] rounded-full bg-white" />
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--live)] px-2 py-0.5 text-xs font-semibold text-white">
+                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
                         Live
                       </span>
                     ) : null}
@@ -655,7 +647,7 @@ export default function ListEditorPage() {
                     ) : (
                       <Radio size={14} />
                     )}
-                    <span className="text-[10px] leading-none sm:text-[13px]">推送</span>
+                    <span className="text-xs leading-none sm:text-[13px]">推送</span>
                   </Button>
                   <Button
                     variant="ghost"

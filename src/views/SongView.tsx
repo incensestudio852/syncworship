@@ -65,7 +65,7 @@ export default function SongViewPage() {
 
   const paths = sheets.map((s) => s.file_url);
   const hasSheet = paths.length > 0;
-  const mode = hasSheet ? view : 'lyrics';
+  const mode = sheetsLoading ? view : hasSheet ? view : 'lyrics';
 
   /**
    * Sounding key and transposed lyrics, derived exactly as stage does.
@@ -91,7 +91,7 @@ export default function SongViewPage() {
         </Link>
         <div className="flex items-center gap-1">
           {hasSheet ? (
-            <div className="flex rounded-full bg-[var(--soft)] p-0.5 text-[11px]">
+            <div className="flex rounded-full bg-[var(--soft)] p-0.5 text-[13px]">
               {(
                 [
                   ['sheet', '樂譜'],
@@ -101,7 +101,7 @@ export default function SongViewPage() {
                 <button
                   key={k}
                   onClick={() => setView(k)}
-                  className={`rounded-full px-2.5 py-1 ${
+                  className={`rounded-full px-3 py-1 ${
                     mode === k ? 'bg-[var(--card)] font-medium shadow-sm' : 'text-[var(--muted-fg)]'
                   }`}
                 >
@@ -147,12 +147,14 @@ export default function SongViewPage() {
           </div>
           <ChordLyrics lyrics={displayLyrics} showChords={showChords} className="text-[15px]" />
         </div>
-      ) : sheetsLoading && !urls.size ? (
-        <div className="flex items-center gap-2 py-12 text-sm text-[var(--muted-fg)]">
-          <Spinner /> 載入樂譜…
-        </div>
       ) : (
-        <SheetViewer urls={urls} pageNumbers={paths} dark={dark} className="h-[calc(100dvh-7rem)]" />
+        <SheetViewer
+          urls={urls}
+          pageNumbers={paths}
+          dark={dark}
+          loading={sheetsLoading}
+          className="h-[calc(100dvh-7rem)]"
+        />
       )}
     </div>
   );

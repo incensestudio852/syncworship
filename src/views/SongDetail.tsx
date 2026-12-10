@@ -88,6 +88,7 @@ export default function SongDetailPage() {
   const [delBusy, setDelBusy] = useState(false);
   const [pageToDelete, setPageToDelete] = useState<SongSheet | null>(null);
   const [showChords, setShowChords] = useState(true);
+  const [mobileTab, setMobileTab] = useState<'lyrics' | 'sheets'>('lyrics');
   /**
    * Transposition for the read-only lyrics. Local to the page like `showChords`
    * — it is a viewing convenience, never written back to the song.
@@ -393,22 +394,22 @@ export default function SongDetailPage() {
     .filter((x): x is { sh: SongSheet; url: string } => Boolean(x.url));
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 pb-10">
+      <div className="flex items-center justify-between gap-2">
         <Link
           href="/songs/"
           className="inline-flex min-h-[36px] items-center gap-1 text-sm text-[var(--muted-fg)] hover:text-[var(--fg)]"
         >
           <ArrowLeft size={15} /> 詩歌庫
         </Link>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <Link href={`/view/?id=${song.id}`}>
-            <Button variant="ghost" size="sm">
+            <Button variant="secondary" size="sm">
               <ExternalLink size={14} /> 全螢幕
             </Button>
           </Link>
           <Button
-            variant="ghost"
+            variant={editing ? 'ghost' : 'secondary'}
             size="sm"
             onClick={() => {
               if (editing) requestCancelEdit();
@@ -418,36 +419,210 @@ export default function SongDetailPage() {
             {editing ? <X size={14} /> : <Pencil size={14} />}
             {editing ? '取消' : '編輯'}
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-rose-500"
-            onClick={() => setDelOpen(true)}
-          >
-            <Trash2 size={14} />
-          </Button>
         </div>
       </div>
 
       {!editing ? (
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{song.title}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--muted-fg)]">
-            {song.original_key ? (
-              <span className="rounded-md bg-[var(--soft)] px-2 py-0.5 font-mono text-[var(--fg)]">
-                原調 {song.original_key}
-              </span>
-            ) : null}
-            {song.source ? <span>{song.source}</span> : null}
-            {song.composer ? <span>曲：{song.composer}</span> : null}
-            {song.lyricist ? <span>詞：{song.lyricist}</span> : null}
-            {song.tags?.map((t) => (
-              <span key={t} className="rounded-full border border-[var(--border)] px-2 py-0.5">
-                {t}
-              </span>
-            ))}
+        <>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">{song.title}</h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-[var(--muted-fg)]">
+              {song.original_key ? (
+                <span className="rounded-md bg-[var(--soft)] px-2 py-0.5 font-mono font-semibold text-[var(--accent)]">
+                  原調 {song.original_key}
+                </span>
+              ) : null}
+              {song.source ? <span>{song.source}</span> : null}
+              {song.composer ? <span>曲：{song.composer}</span> : null}
+              {song.lyricist ? <span>詞：{song.lyricist}</span> : null}
+              {song.tags?.length ? (
+                <span>{song.tags.filter(Boolean).join(' · ')}</span>
+              ) : null}
+            </div>
           </div>
-        </div>
+
+          <div
+            role="tablist"
+            aria-label="切換歌詞或樂譜"
+            className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--card)] p-0.5 text-[13px] lg:hidden"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === 'lyrics'}
+              onClick={() => setMobileTab('lyrics')}
+              className={`min-h-[36px] rounded-lg px-3.5 transition-colors ${
+                mobileTab === 'lyrics'
+                  ? 'bg-[var(--soft)] font-semibold text-[var(--fg)]'
+                  : 'text-[var(--muted-fg)]'
+              }`}
+            >
+              歌詞
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === 'sheets'}
+              onClick={() => setMobileTab('sheets')}
+              className={`min-h-[36px] rounded-lg px-3.5 transition-colors ${
+                mobileTab === 'sheets'
+                  ? 'bg-[var(--soft)] font-semibold text-[var(--fg)]'
+                  : 'text-[var(--muted-fg)]'
+              }`}
+            >
+              樂譜 ({sheets.length})
+            </button>
+          </div>
+
+          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-4">
+            {/* lyrics */}
+            <Card className={`p-4 ${mobileTab === 'lyrics' ? 'block' : 'hidden lg:block'}`}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">歌詞</h2>
+                <div className="flex items-center gap-2">
+                  <TransposeControl
+                    baseKey={song.original_key ?? ''}
+                    offset={offset}
+                    onChange={setOffset}
+                  />
+                  {chordCount ? (
+                    <button
+                      onClick={() => setShowChords((v) => !v)}
+                      className={`flex min-h-[36px] items-center rounded-full px-3 text-[13px] font-medium transition-colors ${
+                        showChords
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'bg-[var(--soft)] text-[var(--muted-fg)]'
+                      }`}
+                    >
+                      和弦 {showChords ? '開' : '關'}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <ChordLyrics
+                lyrics={
+                  offset
+                    ? transposeLyrics(song.lyrics ?? '', offset, transposeKey(song.original_key ?? '', offset))
+                    : song.lyrics
+                }
+                showChords={showChords && hasChords(song.lyrics)}
+              />
+            </Card>
+
+            {/* sheets */}
+            <Card className={`p-4 ${mobileTab === 'sheets' ? 'block' : 'hidden lg:block'}`}>
+              {song.sheet_kind === 'lead_sheet' ? (
+                <p className="mb-3 rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-xs leading-relaxed text-[var(--accent)]">
+                  此為五線譜／鋼琴伴奏譜，舞台以樂譜影像為準。
+                </p>
+              ) : null}
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">樂譜影像（{sheets.length} 頁）</h2>
+                <label className="cursor-pointer" title="可加入 PDF 或圖片（不保留原始檔）">
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    disabled={addingPages}
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        const picked = Array.from(e.target.files);
+                        void addPages(picked);
+                      }
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                  <span className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[var(--border)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--soft)]">
+                    {addingPages ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+                    {addingPages ? '處理中…' : '加入樂譜頁面'}
+                  </span>
+                </label>
+              </div>
+
+              {sheets.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-[var(--border)] px-3 py-6 text-center text-sm text-[var(--muted-fg)]">
+                  還沒有樂譜影像（支援 PDF / 圖片，不保留原始檔）。
+                </p>
+              ) : (
+                <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-2">
+                  {sheets.map((s, i) => (
+                    <li
+                      key={s.id}
+                      className="group relative aspect-[3/4] overflow-hidden rounded-lg border border-[var(--border)] bg-white"
+                    >
+                      {thumbs.get(s.file_url) ? (
+                        // Reading a sheet means reading the whole page: tapping a
+                        // thumbnail opens it full screen, scroll-zoom included.
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const lbIdx = lightboxPages.findIndex((p) => p.sh.id === s.id);
+                            if (lbIdx >= 0) setLightboxAt(lbIdx);
+                          }}
+                          aria-label={`放大第 ${i + 1} 頁`}
+                          className="block h-full w-full cursor-zoom-in"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={thumbs.get(s.file_url)}
+                            alt={`第 ${s.page_number} 頁`}
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                      ) : (
+                        <div className="grid h-full place-items-center text-xs text-slate-400">
+                          無法載入
+                        </div>
+                      )}
+                      <span className="absolute left-1 top-1 rounded bg-black/65 px-1.5 py-0.5 font-mono text-xs text-white">
+                        {i + 1}
+                      </span>
+                      <div className="absolute inset-x-1 bottom-1 flex justify-between transition-opacity group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100">
+                        <div className="flex gap-1">
+                          <button
+                            onClick={() => void reorder(i, -1)}
+                            disabled={i === 0}
+                            className="grid h-9 w-9 place-items-center rounded bg-black/60 text-white disabled:opacity-30"
+                            aria-label="前移"
+                          >
+                            <ChevronUp size={13} />
+                          </button>
+                          <button
+                            onClick={() => void reorder(i, 1)}
+                            disabled={i === sheets.length - 1}
+                            className="grid h-9 w-9 place-items-center rounded bg-black/60 text-white disabled:opacity-30"
+                            aria-label="後移"
+                          >
+                            <ChevronDown size={13} />
+                          </button>
+                        </div>
+                        <button
+                          onClick={() => setPageToDelete(s)}
+                          className="grid h-9 w-9 place-items-center rounded bg-rose-600/85 text-white"
+                          aria-label="刪除頁面"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-rose-500"
+              onClick={() => setDelOpen(true)}
+            >
+              <Trash2 size={14} /> 刪除這首詩歌
+            </Button>
+          </div>
+        </>
       ) : (
         <Card className="space-y-3.5 p-4">
           <Field label="詩歌名稱" required>
@@ -486,23 +661,14 @@ export default function SongDetailPage() {
               </div>
             </div>
           </div>
-          {/* Experimental: pull lyrics from the LRCLIB community database.
-              Opens a picker rather than inserting directly, since coverage and
-              Chinese script (simplified vs traditional) are both unreliable. */}
+          {/* Experimental: pull lyrics from the LRCLIB community database. */}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-[var(--muted-fg)]">歌詞</span>
-            {/* `primary` is the Action role here — the filled accent button.
-                There is no separate "action" variant in ui.tsx. */}
-            <Button variant="primary" onClick={() => setLookupOpen(true)}>
+            <span className="text-xs font-medium text-[var(--muted-fg)]">歌詞</span>
+            <Button variant="secondary" size="sm" onClick={() => setLookupOpen(true)}>
               <Music2 size={14} />
               搜尋歌詞
-              <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
-                實驗
-              </span>
             </Button>
           </div>
-          {/* Same editor as 新增詩歌: one component means the chord tooling
-              cannot exist on one page and be missing on the other. */}
           <LyricsEditor
             value={form.lyrics ?? ''}
             onChange={(next) => setForm({ ...form, lyrics: next })}
@@ -524,158 +690,27 @@ export default function SongDetailPage() {
               onClose={() => setLookupOpen(false)}
             />
           ) : null}
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={requestCancelEdit} disabled={saving}>
-              取消
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-rose-500"
+              onClick={() => setDelOpen(true)}
+              disabled={saving}
+            >
+              <Trash2 size={14} /> 刪除詩歌
             </Button>
-            <Button variant="primary" onClick={() => void save()} disabled={saving}>
-              {saving ? <Spinner /> : <Save size={15} />} 儲存
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={requestCancelEdit} disabled={saving}>
+                取消
+              </Button>
+              <Button variant="primary" onClick={() => void save()} disabled={saving}>
+                {saving ? <Spinner /> : <Save size={15} />} 儲存
+              </Button>
+            </div>
           </div>
         </Card>
       )}
-
-      {/* lyrcs */}
-      <Card className="p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold">歌詞</h2>
-          <div className="flex items-center gap-2">
-            <TransposeControl
-              baseKey={song.original_key ?? ''}
-              offset={offset}
-              onChange={setOffset}
-            />
-            {chordCount ? (
-              <button
-                onClick={() => setShowChords((v) => !v)}
-                className={`flex min-h-[36px] items-center rounded-full px-3 text-[11px] font-medium transition-colors ${
-                  showChords
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'bg-[var(--soft)] text-[var(--muted-fg)]'
-                }`}
-              >
-                和弦 {showChords ? '開' : '關'}
-              </button>
-            ) : null}
-          </div>
-        </div>
-        <ChordLyrics
-          lyrics={
-            offset
-              ? transposeLyrics(song.lyrics ?? '', offset, transposeKey(song.original_key ?? '', offset))
-              : song.lyrics
-          }
-          showChords={showChords && hasChords(song.lyrics)}
-        />
-      </Card>
-
-      {/* sheets */}
-      <Card className="p-4">
-        {song.sheet_kind === 'lead_sheet' ? (
-          <p className="mb-3 rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-[11px] leading-relaxed text-[var(--accent)]">
-            此為五線譜／鋼琴伴奏譜。舞台上以<strong>樂譜影像</strong>為準；歌詞只是參考，未必完全準確。
-          </p>
-        ) : null}
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold">樂譜影像（{sheets.length} 頁）</h2>
-          <label className="cursor-pointer">
-            <input
-              type="file"
-              multiple
-              accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
-              className="hidden"
-              disabled={addingPages}
-              onChange={(e) => {
-                if (e.target.files?.length) {
-                  const picked = Array.from(e.target.files);
-                  void addPages(picked);
-                }
-                e.currentTarget.value = '';
-              }}
-            />
-            <span className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] px-2.5 py-1.5 text-xs hover:bg-[var(--soft)]">
-              {addingPages ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
-              {addingPages ? '處理中…' : '加入樂譜頁面'}
-            </span>
-          </label>
-        </div>
-
-        {sheets.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-[var(--border)] px-3 py-6 text-center text-sm text-[var(--muted-fg)]">
-            還沒有樂譜影像。
-          </p>
-        ) : (
-          <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-            {sheets.map((s, i) => (
-              <li
-                key={s.id}
-                className="group relative aspect-[3/4] overflow-hidden rounded-lg border border-[var(--border)] bg-white"
-              >
-                {thumbs.get(s.file_url) ? (
-                  // Reading a sheet means reading the whole page: tapping a
-                  // thumbnail opens it full screen, scroll-zoom included.
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const lbIdx = lightboxPages.findIndex((p) => p.sh.id === s.id);
-                      if (lbIdx >= 0) setLightboxAt(lbIdx);
-                    }}
-                    aria-label={`放大第 ${i + 1} 頁`}
-                    className="block h-full w-full cursor-zoom-in"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={thumbs.get(s.file_url)}
-                      alt={`第 ${s.page_number} 頁`}
-                      className="h-full w-full object-cover"
-                    />
-                  </button>
-                ) : (
-                  <div className="grid h-full place-items-center text-[10px] text-slate-400">
-                    無法載入
-                  </div>
-                )}
-                <span className="absolute left-1 top-1 rounded bg-black/60 px-1 font-mono text-[10px] text-white">
-                  {i + 1}
-                </span>
-                <div className="absolute inset-x-1 bottom-1 flex justify-between transition-opacity group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100">
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => void reorder(i, -1)}
-                      disabled={i === 0}
-                      className="grid h-9 w-9 place-items-center rounded bg-black/60 text-white disabled:opacity-30"
-                      aria-label="前移"
-                    >
-                      <ChevronUp size={11} />
-                    </button>
-                    <button
-                      onClick={() => void reorder(i, 1)}
-                      disabled={i === sheets.length - 1}
-                      className="grid h-9 w-9 place-items-center rounded bg-black/60 text-white disabled:opacity-30"
-                      aria-label="後移"
-                    >
-                      <ChevronDown size={11} />
-                    </button>
-                  </div>
-                  <button
-                    onClick={() => setPageToDelete(s)}
-                    className="grid h-9 w-9 place-items-center rounded bg-rose-600/85 text-white"
-                    aria-label="刪除頁面"
-                  >
-                    <Trash2 size={11} />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-2 text-[11px] text-[var(--muted-fg)]">
-          可加入 PDF 或圖片。同一首歌可放置多份樂譜（例如和弦譜＋鋼琴譜），頁面會依序排列。
-        </p>
-        <p className="mt-1 text-[11px] text-[var(--muted-fg)]">
-          本系統不保留原始 PDF，請自行備份原檔。
-        </p>
-      </Card>
 
       <ConfirmDialog
         open={dupOpen}

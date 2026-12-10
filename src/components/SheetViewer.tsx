@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, FileWarning, Maximize2, Minus, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileWarning, Loader2, Maximize2, Minus, Plus } from 'lucide-react';
 import { Button } from './ui';
 
 /**
@@ -14,6 +14,7 @@ export function SheetViewer({
   dark,
   pageIndex,
   hideFooter = false,
+  loading = false,
   onPageChange,
   className = '',
 }: {
@@ -22,6 +23,7 @@ export function SheetViewer({
   dark?: boolean;
   pageIndex?: number;
   hideFooter?: boolean;
+  loading?: boolean;
   onPageChange?: (index: number, total: number) => void;
   className?: string;
 }) {
@@ -158,8 +160,18 @@ export function SheetViewer({
   };
 
   if (total === 0) {
+    if (loading) {
+      return (
+        <div className={`grid flex-1 place-items-center text-sm text-[var(--muted-fg)] ${className}`}>
+          <div className="flex flex-col items-center gap-2">
+            <Loader2 size={22} className="animate-spin" />
+            <span>載入樂譜中…</span>
+          </div>
+        </div>
+      );
+    }
     return (
-      <div className={`grid place-items-center text-sm text-[var(--muted-fg)] ${className}`}>
+      <div className={`grid flex-1 place-items-center text-sm text-[var(--muted-fg)] ${className}`}>
         <div className="flex flex-col items-center gap-2">
           <FileWarning size={22} />
           <span>此詩歌沒有樂譜影像</span>

@@ -5,10 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CalendarDays, Plus, Radio, Trash2, Users } from 'lucide-react';
 import { Button, Card, EmptyState, Field, Input, Label, Spinner } from '@/components/ui';
-import { ConfirmDelete, useIsWide } from '@/components/ConfirmDialogs';
+import { ConfirmDelete } from '@/components/ConfirmDialogs';
 import { useToast } from '@/components/Toast';
 import { supabase, type ListItem, type WorshipList } from '@/lib/supabase';
-import { formatDate, todayISO, weekdayZh } from '@/lib/chords';
+import { todayISO, weekdayZh } from '@/lib/chords';
 
 type Row = WorshipList & { item_count: number; live_song: string | null };
 
@@ -20,7 +20,6 @@ export default function ListsPage() {
   const [toDelete, setToDelete] = useState<Row | null>(null);
   const [busy, setBusy] = useState(false);
   const { toast } = useToast();
-  const wide = useIsWide();
 
   const load = useCallback(async () => {
     const sb = supabase();
@@ -72,14 +71,16 @@ export default function ListsPage() {
     void load();
   }, [load]);
 
-  const { upcoming, past } = useMemo(() => {
+  const { spot, upcomingRest, past } = useMemo(() => {
     const today = todayISO();
     const list = rows ?? [];
     const up = list
       .filter((r) => r.event_date >= today)
       .sort((a, b) => a.event_date.localeCompare(b.event_date));
+    const featured = up.find((r) => Boolean(r.live_song)) ?? up[0] ?? null;
+    const rest = featured ? up.filter((r) => r.id !== featured.id) : up;
     const pa = list.filter((r) => r.event_date < today);
-    return { upcoming: up, past: pa };
+    return { spot: featured, upcomingRest: rest, past: pa };
   }, [rows]);
 
   const remove = async () => {
@@ -98,13 +99,8 @@ export default function ListsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">敬拜清單</h1>
-          <p className="mt-0.5 text-sm text-[var(--muted-fg)]">
-            {upcoming.length ? `接下來有 ${upcoming.length} 場敬拜` : '建立清單，安排本週聚會的詩歌'}
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">敬拜清單</h1>
         <Button variant="primary" onClick={() => setCreating(true)}>
           <Plus size={16} /> 新增清單
         </Button>
@@ -120,34 +116,40 @@ export default function ListsPage() {
         <EmptyState
           icon={<CalendarDays size={26} />}
           title="還沒有敬拜清單"
-          body="建立第一個清單，加入詩歌後即可推送到台上所有裝置。"
           action={
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              <Plus size={16} /> 新增清單
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                <Plus size={16} /> 新增清單
+              </Button>
+              <Link href="/songs/">
+                <Button variant="secondary">前往詩歌庫</Button>
+              </Link>
+            </div>
           }
         />
       ) : (
         <>
-          {upcoming.length ? (
-            <section className="space-y-2">
-              <h2 className="text-xs font-medium uppercase tracking-wider text-[var(--muted-fg)]">
-                即將舉行
-              </h2>
-              {upcoming.map((r) => (
-                <ListRow key={r.id} row={r} wide={wide} onDelete={() => setToDelete(r)} />
-              ))}
+          {spot ? (
+            <section className="space-y-2.5">
+              <SpotlightListCard row={spot} onDelete={() => setToDelete(spot)} />
+              {upcomingRest.length ? (
+                <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] divide-y divide-[var(--border)]">
+                  {upcomingRest.map((r) => (
+                    <ListRow key={r.id} row={r} onDelete={() => setToDelete(r)} />
+                  ))}
+                </div>
+              ) : null}
             </section>
           ) : null}
 
           {past.length ? (
             <section className="space-y-2">
-              <h2 className="text-xs font-medium uppercase tracking-wider text-[var(--muted-fg)]">
-                過往清單（超過 3 個月會自動刪除）
-              </h2>
-              {past.map((r) => (
-                <ListRow key={r.id} row={r} wide={wide} muted onDelete={() => setToDelete(r)} />
-              ))}
+              <h2 className="text-sm font-medium text-[var(--muted-fg)]">過往</h2>
+              <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] divide-y divide-[var(--border)]">
+                {past.map((r) => (
+                  <ListRow key={r.id} row={r} muted onDelete={() => setToDelete(r)} />
+                ))}
+              </div>
             </section>
           ) : null}
         </>
@@ -174,64 +176,118 @@ export default function ListsPage() {
   );
 }
 
+function SpotlightListCard({ row, onDelete }: { row: Row; onDelete: () => void }) {
+  const month = Number(row.event_date.slice(5, 7));
+  const day = Number(row.event_date.slice(8, 10));
+  const meta = [
+    weekdayZh(row.event_date),
+    `${row.item_count} 首`,
+    row.leader_name ? row.leader_name : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center gap-3.5">
+        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-center leading-none">
+          <span className="text-xs text-[var(--muted-fg)]">{month}月</span>
+          <span className="mt-0.5 text-xl font-semibold tabular-nums text-[var(--accent)]">{day}</span>
+        </div>
+
+        <Link href={`/lists/?id=${row.id}`} className="min-w-0 flex-1">
+          <p className="truncate text-lg font-semibold tracking-tight">{row.title}</p>
+          <p className="mt-0.5 truncate text-[13px] text-[var(--muted-fg)] tabular-nums">{meta}</p>
+          {row.live_song ? (
+            <p className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-[var(--live)]">
+              <Radio size={13} className="shrink-0 animate-pulse" />
+              <span className="truncate">{row.live_song}</span>
+            </p>
+          ) : null}
+        </Link>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        <Link href={`/stage/?id=${row.id}`} className="flex-1 sm:flex-initial">
+          <Button variant="primary" className="w-full sm:w-auto">
+            <Radio size={15} /> 進入舞台
+          </Button>
+        </Link>
+        <Link href={`/lists/?id=${row.id}`}>
+          <Button variant="secondary">編輯</Button>
+        </Link>
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label="刪除清單"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[var(--muted-fg)] transition-colors hover:bg-[var(--soft)] hover:text-rose-500"
+        >
+          <Trash2 size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ListRow({
   row,
-  wide,
   muted,
   onDelete,
 }: {
   row: Row;
-  wide: boolean;
   muted?: boolean;
   onDelete: () => void;
 }) {
+  const month = Number(row.event_date.slice(5, 7));
+  const day = Number(row.event_date.slice(8, 10));
+  const meta = [
+    weekdayZh(row.event_date),
+    `${row.item_count} 首`,
+    row.leader_name ? row.leader_name : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
-    <Card
-      className={`group flex items-center gap-3 p-3 transition-colors hover:border-[var(--accent)]/40 ${
-        muted ? 'opacity-75' : ''
+    <div
+      className={`group flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-[var(--hover)] ${
+        muted ? 'opacity-80' : ''
       }`}
     >
-      <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-center leading-none">
-        <span className="text-[10px] text-[var(--muted-fg)]">{row.event_date.slice(5, 7)}月</span>
-        <span className="mt-0.5 text-base font-semibold text-[var(--accent)]">
-          {row.event_date.slice(8, 10)}
-        </span>
+      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-center leading-none">
+        <span className="text-xs text-[var(--muted-fg)]">{month}月</span>
+        <span className="mt-0.5 text-base font-semibold tabular-nums text-[var(--accent)]">{day}</span>
       </div>
 
       <Link href={`/lists/?id=${row.id}`} className="min-w-0 flex-1">
         <p className="truncate font-medium">{row.title}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--muted-fg)]">
-          <span>
-            {formatDate(row.event_date)} · {weekdayZh(row.event_date)}
-          </span>
-          {row.leader_name ? <span>· 帶領：{row.leader_name}</span> : null}
-          <span>· {row.item_count} 首</span>
-        </p>
+        <p className="mt-0.5 truncate text-[13px] text-[var(--muted-fg)] tabular-nums">{meta}</p>
         {row.live_song ? (
-          <p className="mt-1 flex items-center gap-1 text-[11px] text-[var(--live)]">
-            <Radio size={11} className="animate-pulse" /> 台上：{row.live_song}
+          <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-[var(--live)]">
+            <Radio size={12} className="shrink-0 animate-pulse" />
+            <span className="truncate">{row.live_song}</span>
           </p>
         ) : null}
       </Link>
 
-      <div className="flex shrink-0 items-center gap-1">
-        <Link href={`/stage/?id=${row.id}`}>
-          <Button variant="ghost" size="sm" className="!px-2" aria-label="開啟舞台">
-            <Radio size={15} />
-            {wide ? '' : null}
-          </Button>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Link
+          href={`/stage/?id=${row.id}`}
+          className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[13px] font-medium text-[var(--fg)] transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--soft)]"
+        >
+          <Radio size={14} />
+          <span>舞台</span>
         </Link>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="!px-2 text-rose-500 opacity-60 hover:opacity-100"
+        <button
+          type="button"
           onClick={onDelete}
           aria-label="刪除清單"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[var(--muted-fg)] transition-colors hover:bg-[var(--soft)] hover:text-rose-500"
         >
           <Trash2 size={15} />
-        </Button>
+        </button>
       </div>
-    </Card>
+    </div>
   );
 }
 
