@@ -644,7 +644,7 @@ export default function SongDetailPage() {
                 onChange={(e) => setForm({ ...form, source: e.target.value })}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+            <div className="col-span-2 grid grid-cols-2 gap-3">
               <div>
                 <Label>作曲</Label>
                 <Input
