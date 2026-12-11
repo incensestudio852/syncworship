@@ -72,6 +72,7 @@ create index if not exists list_items_list on public.list_items (list_id, sort_o
 create table if not exists public.live_state (
   list_id        uuid primary key references public.worship_lists(id) on delete cascade,
   active_song_id uuid references public.songs(id) on delete set null,
+  active_item_id uuid references public.list_items(id) on delete set null,
   pushed_by      uuid references auth.users(id),
   pushed_by_name text,
   updated_at     timestamptz not null default now()
@@ -99,8 +100,9 @@ create trigger t_live before update on public.live_state
   for each row execute function public.touch_updated_at();
 
 -- ===== LWW PUSH (server timestamp is authority) =====
+drop function if exists public.push_song(uuid, uuid, text);
 create or replace function public.push_song(
-  p_list_id uuid, p_song_id uuid, p_name text
+  p_list_id uuid, p_song_id uuid, p_name text, p_item_id uuid default null
 ) returns public.live_state
 language plpgsql security definer set search_path = public as $$
 declare r public.live_state;
@@ -108,15 +110,17 @@ begin
   if auth.uid() is null then
     raise exception 'authentication required' using errcode = '42501';
   end if;
-  insert into public.live_state (list_id, active_song_id, pushed_by, pushed_by_name)
+  insert into public.live_state (list_id, active_song_id, active_item_id, pushed_by, pushed_by_name)
   values (
     p_list_id,
     p_song_id,
+    p_item_id,
     auth.uid(),
     left(coalesce(nullif(trim(p_name), ''), '未命名裝置'), 64)
   )
   on conflict (list_id) do update
     set active_song_id = excluded.active_song_id,
+        active_item_id = excluded.active_item_id,
         pushed_by      = excluded.pushed_by,
         pushed_by_name = excluded.pushed_by_name,
         updated_at     = now()
@@ -124,8 +128,8 @@ begin
   returning * into r;
   return r;
 end $$;
-revoke all on function public.push_song(uuid, uuid, text) from public;
-grant execute on function public.push_song(uuid, uuid, text) to authenticated;
+revoke all on function public.push_song(uuid, uuid, text, uuid) from public;
+grant execute on function public.push_song(uuid, uuid, text, uuid) to authenticated;
 
 -- ===== SEARCH (10k-safe) =====
 create or replace function public.search_songs(q text, p_limit int default 20)

@@ -8,7 +8,7 @@ export type LiveHook = {
   live: LiveState | null;
   status: ReturnType<typeof useRealtimeChannel>['status'];
   justResynced: number; // increments -> toast
-  push: (songId: string, deviceName: string) => Promise<{ error: string | null }>;
+  push: (songId: string, deviceName: string, itemId?: string | null) => Promise<{ error: string | null }>;
   refresh: () => Promise<LiveState | null>;
 };
 
@@ -72,14 +72,24 @@ export function useLiveState(listId: string | undefined, onResynced?: () => void
   }, [listId, refresh]);
 
   const push = useCallback(
-    async (songId: string, deviceName: string) => {
+    async (songId: string, deviceName: string, itemId?: string | null) => {
       if (!listId) return { error: '缺少清單' };
       if (!navigator.onLine) return { error: '離線中，無法推送' };
-      const { data, error } = await supabase().rpc('push_song', {
+      const safeName = deviceName || '未命名裝置';
+      let { data, error } = await supabase().rpc('push_song', {
         p_list_id: listId,
         p_song_id: songId,
-        p_name: deviceName || '未命名裝置',
+        p_name: safeName,
+        p_item_id: itemId ?? null,
       });
+      // Backwards-compatible fallback when step 14 SQL migration has not been applied yet.
+      if (error && /could not find the function.*push_song/i.test(error.message)) {
+        ({ data, error } = await supabase().rpc('push_song', {
+          p_list_id: listId,
+          p_song_id: songId,
+          p_name: safeName,
+        }));
+      }
       if (error || !data) {
         return { error: `推送失敗：${error?.message ?? '未知錯誤'}` };
       }

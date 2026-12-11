@@ -441,7 +441,7 @@ export default function ListEditorPage() {
   const doPush = async (item: ListItem) => {
     const name = resolveDeviceName();
     setPushingId(item.id);
-    const { error } = await push(item.song_id, name);
+    const { error } = await push(item.song_id, name, item.id);
     setPushingId(null);
     if (error) {
       toast(error, 'error');
@@ -470,7 +470,9 @@ export default function ListEditorPage() {
     );
   }
 
-  const liveItem = items.find((i) => i.song_id === live?.active_song_id);
+  const liveItem =
+    (live?.active_item_id ? items.find((i) => i.id === live.active_item_id) : undefined) ??
+    items.find((i) => i.song_id === live?.active_song_id);
 
   return (
     <div className="space-y-4 pb-24">
@@ -577,7 +579,9 @@ export default function ListEditorPage() {
       ) : (
         <ol className="space-y-2">
           {items.map((item, index) => {
-            const isLive = live?.active_song_id === item.song_id;
+            const isLive = live?.active_item_id
+              ? item.id === live.active_item_id
+              : live?.active_song_id === item.song_id;
             return (
               <Fragment key={item.id}>
               <li

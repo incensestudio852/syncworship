@@ -106,6 +106,7 @@ export type ListItem = {
 export type LiveState = {
   list_id: string;
   active_song_id: string | null;
+  active_item_id?: string | null;
   pushed_by: string | null;
   pushed_by_name: string | null;
   updated_at: string;

@@ -274,7 +274,7 @@ export default function StagePage() {
       // Mark it so the follow-effect lands on the exact pushed occurrence without a banner.
       selfPushedRef.current.set(songId, targetItemId);
       try {
-        const { error } = await push(songId, deviceName);
+        const { error } = await push(songId, deviceName, targetItemId ?? null);
         if (error) {
           selfPushedRef.current.delete(songId);
           toast(error, 'error');
@@ -315,11 +315,15 @@ export default function StagePage() {
   );
 
   // ---------------- follow the whiteboard ----------------
-  const liveIndex = useMemo(
-    () => items.findIndex((i) => i.song_id === live?.active_song_id),
-    [items, live?.active_song_id],
-  );
   const liveSongId = live?.active_song_id ?? null;
+  const liveItemId = live?.active_item_id ?? null;
+  const liveIndex = useMemo(() => {
+    if (liveItemId) {
+      const byItem = items.findIndex((i) => i.id === liveItemId);
+      if (byItem >= 0) return byItem;
+    }
+    return items.findIndex((i) => i.song_id === liveSongId);
+  }, [items, liveItemId, liveSongId]);
 
   /**
    * A remote push no longer yanks the receiver's screen.
@@ -329,9 +333,12 @@ export default function StagePage() {
    * switch when they choose — so a leader changing the set never interrupts
    * someone mid-verse on a different device.
    */
-  const [pending, setPending] = useState<{ songId: string; title: string; by: string } | null>(
-    null,
-  );
+  const [pending, setPending] = useState<{
+    songId: string;
+    itemId?: string | null;
+    title: string;
+    by: string;
+  } | null>(null);
   const selfPushedRef = useRef<Map<string, string | undefined>>(new Map());
 
   /**
@@ -377,7 +384,7 @@ export default function StagePage() {
       return;
     }
     // Already looking at it: nothing to offer.
-    if (current?.song_id === liveSongId) {
+    if (liveItemId ? current?.id === liveItemId : current?.song_id === liveSongId) {
       setPending(null);
       return;
     }
@@ -388,15 +395,17 @@ export default function StagePage() {
     }
     setPending({
       songId: liveSongId,
+      itemId: liveItemId,
       title: items[liveIndex]?.songs?.title ?? '',
       by: live?.pushed_by_name ?? '團隊成員',
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveSongId, liveIndex, live?.updated_at]);
+  }, [liveSongId, liveItemId, liveIndex, live?.updated_at]);
 
   const acceptPending = () => {
     if (!pending) return;
-    const i = items.findIndex((it) => it.song_id === pending.songId);
+    const byItem = pending.itemId ? items.findIndex((it) => it.id === pending.itemId) : -1;
+    const i = byItem >= 0 ? byItem : items.findIndex((it) => it.song_id === pending.songId);
     if (i >= 0) setIndex(i);
     setManual(false);
     setPending(null);
@@ -446,7 +455,9 @@ export default function StagePage() {
     setSheetPage(0);
   }, [current?.id]);
 
-  const isLive = Boolean(liveSongId && current?.song_id === liveSongId);
+  const isLive = Boolean(
+    liveItemId ? current?.id === liveItemId : liveSongId && current?.song_id === liveSongId,
+  );
 
   // ---------------- current song sheets ----------------
   const { sheets, urls, loading: sheetsLoading, fromCache } = useSongSheets(
@@ -836,7 +847,7 @@ export default function StagePage() {
             <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
               {items.map((it, i) => {
                 const active = i === index;
-                const onLive = it.song_id === liveSongId;
+                const onLive = liveItemId ? it.id === liveItemId : it.song_id === liveSongId;
                 const k = listKey(it);
                 const t = it.tempo ?? it.songs?.tempo;
                 return (
@@ -1109,7 +1120,7 @@ export default function StagePage() {
               <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2.5">
                 {items.map((it, i) => {
                   const active = i === index;
-                  const onLive = it.song_id === liveSongId;
+                  const onLive = liveItemId ? it.id === liveItemId : it.song_id === liveSongId;
                   const k = listKey(it);
                   const t = it.tempo ?? it.songs?.tempo;
                   const tr = transitionLabel(it.transition);
