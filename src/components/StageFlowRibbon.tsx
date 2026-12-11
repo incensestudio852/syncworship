@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Pin, X } from 'lucide-react';
 import type { ListItem } from '@/lib/supabase';
 import { dynamicBand, transitionLabel } from '@/lib/setlist';
@@ -13,7 +13,7 @@ import { dynamicBand, transitionLabel } from '@/lib/setlist';
  * center the active cue smoothly on tap, and surface its remark in one compact
  * line beneath.
  */
-export function StageFlowRibbon({
+export const StageFlowRibbon = memo(function StageFlowRibbon({
   item,
   activeIdx,
   onSelectIdx,
@@ -149,20 +149,20 @@ export function StageFlowRibbon({
           <span className="font-mono text-xs tabular-nums text-[var(--muted-fg)]">
             {safeIdx + 1}/{flow.length}
           </span>
-          {onHide ? (
-            <button
-              type="button"
-              onClick={onHide}
-              className="rounded px-1.5 py-0.5 text-xs font-medium text-[var(--muted-fg)] hover:bg-[var(--soft)] hover:text-[var(--fg)] sm:hidden"
-            >
-              收合
-            </button>
-          ) : null}
-        </div>
+        {onHide ? (
+          <button
+            type="button"
+            onClick={onHide}
+            className="rounded px-1.5 py-0.5 text-xs font-medium text-[var(--muted-fg)] hover:bg-[var(--soft)] hover:text-[var(--fg)] sm:hidden"
+          >
+            收合
+          </button>
+        ) : null}
       </div>
     </div>
-  );
-}
+  </div>
+);
+});
 
 /**
  * Expanded vertical arrangement flow panel for iPad & Desktop Stage Mode.
@@ -170,7 +170,7 @@ export function StageFlowRibbon({
  *   replacing the top ribbon to keep full vertical height for the chord sheet.
  * - `popover`: right-anchored `240px` vertical overlay for Portrait tablets.
  */
-export function StageFlowPanel({
+export const StageFlowPanel = memo(function StageFlowPanel({
   item,
   activeIdx,
   onSelectIdx,
@@ -351,4 +351,4 @@ export function StageFlowPanel({
       </div>
     </>
   );
-}
+});

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type CSSProperties } from 'react';
+import { memo, useMemo, type CSSProperties } from 'react';
 import { parseChordLyrics } from '@/lib/chords';
 import { chipLabel, parseSection } from '@/lib/sections';
 
@@ -26,7 +26,7 @@ function isChordOnlyLine(line: string): boolean {
  * A line that is only a section marker ("[Chorus]", "[Pre-Chorus]") renders as
  * a chip instead of text, so the team can locate a section at a glance.
  */
-export function ChordLyrics({
+export const ChordLyrics = memo(function ChordLyrics({
   lyrics,
   showChords,
   className = '',
@@ -56,6 +56,21 @@ export function ChordLyrics({
     type Block =
       | { kind: 'chords'; lines: string[] }
       | { kind: 'line'; section: string | null; segs: ReturnType<typeof parseChordLyrics>[number] };
+
+    // Fast path when there are no fenced ```chords blocks: split & parse once.
+    if (!src.includes('```')) {
+      const rawLines = src.split('\n');
+      const parsed = parseChordLyrics(src);
+      return rawLines.map((raw, j): Block => {
+        const m = raw.trim().match(/^\[([^\]]+)\]$/);
+        const sec = m ? parseSection(m[1]) : null;
+        return {
+          kind: 'line',
+          section: sec ? chipLabel(sec.label) : null,
+          segs: parsed[j] ?? [],
+        };
+      });
+    }
 
     const out: Block[] = [];
     let inBlock = false;
@@ -169,4 +184,4 @@ export function ChordLyrics({
       })}
     </div>
   );
-}
+});

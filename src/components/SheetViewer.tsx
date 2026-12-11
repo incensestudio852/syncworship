@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileWarning, Loader2, Maximize2, Minus, Plus } from 'lucide-react';
 import { Button } from './ui';
 
@@ -20,7 +20,7 @@ const DEFAULT_VIEW: ViewState = { scale: 1, tx: 0, ty: 0 };
  * Page-image viewer with GPU-composited pinch-zoom, focal double-tap,
  * edge-clamped single-finger pan, and swipe page turns (tuned for iPad Safari/PWA).
  */
-export function SheetViewer({
+export const SheetViewer = memo(function SheetViewer({
   urls,
   pageNumbers,
   dark,
@@ -496,4 +496,4 @@ export function SheetViewer({
       ) : null}
     </div>
   );
-}
+});

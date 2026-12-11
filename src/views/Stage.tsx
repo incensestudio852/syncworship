@@ -96,15 +96,17 @@ export default function StagePage() {
       /* ignore */
     }
   }, []);
-  const toggleRibbon = () => {
-    const next = !showRibbon;
-    setShowRibbon(next);
-    try {
-      localStorage.setItem('worship_stage_ribbon', next ? '1' : '0');
-    } catch {
-      /* ignore */
-    }
-  };
+  const toggleRibbon = useCallback(() => {
+    setShowRibbon((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('worship_stage_ribbon', next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
   useEffect(() => {
     try {
       const raw = localStorage.getItem('worship_lyric_font');
@@ -497,12 +499,30 @@ export default function StagePage() {
   // Lyrics remain one tap away, and songs with no sheet fall back to them.
   const plan: View = sheetsLoading ? view : !hasSheet ? 'lyrics' : viewChosen ? view : 'sheet';
 
-  // Batch-warm the entire setlist so stage song switches are instant.
+  // Current-first prefetch: wait until the active song's sheet finishes loading,
+  // warm the next song immediately, then warm the rest of the setlist when idle.
+  const nextSongId = items[index + 1]?.song_id;
   const setlistSongKey = useMemo(() => items.map((i) => i.song_id).join(','), [items]);
   useEffect(() => {
-    if (!setlistSongKey) return;
-    void prefetchSongsPages(setlistSongKey.split(','));
-  }, [setlistSongKey]);
+    if (sheetsLoading || !setlistSongKey) return;
+    if (nextSongId) {
+      void prefetchSongsPages([nextSongId]);
+    }
+    const rest = setlistSongKey
+      .split(',')
+      .filter((id) => id && id !== current?.song_id && id !== nextSongId);
+    if (!rest.length) return;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const handle = win.requestIdleCallback(() => void prefetchSongsPages(rest), { timeout: 2500 });
+      return () => win.cancelIdleCallback?.(handle);
+    }
+    const timer = window.setTimeout(() => void prefetchSongsPages(rest), 1500);
+    return () => window.clearTimeout(timer);
+  }, [sheetsLoading, setlistSongKey, current?.song_id, nextSongId]);
 
   // ---------------- controls ----------------
   const fullscreenRef = useRef<() => void>(() => {});
@@ -533,6 +553,20 @@ export default function StagePage() {
   const nextItem = items[index + 1];
   const nextTransition = transitionLabel(current?.transition);
   const effectiveFont = lyricFont ?? (isWide ? 19 : 17);
+  const fontStyle = useMemo(() => ({ fontSize: `${effectiveFont}px` }), [effectiveFont]);
+  const handlePageChange = useCallback((i: number, total: number) => {
+    setSheetPage(i);
+    setPageInfo((prev) => (prev.index === i && prev.total === total ? prev : { index: i, total }));
+  }, []);
+  const handleToggleFlowExpand = useCallback(() => {
+    setFlowMode(!flowExpanded);
+  }, [flowExpanded, setFlowMode]);
+  const handleCollapseFlow = useCallback(() => {
+    setFlowMode(false);
+  }, [setFlowMode]);
+  const handleToggleFlowPin = useCallback(() => {
+    setFlowPinned((v) => !v);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -829,7 +863,7 @@ export default function StagePage() {
           onSelectIdx={setActiveCueIdx}
           onHide={toggleRibbon}
           expanded={showFlowPopover}
-          onToggleExpand={() => setFlowMode(!flowExpanded)}
+          onToggleExpand={handleToggleFlowExpand}
         />
       ) : null}
 
@@ -941,10 +975,7 @@ export default function StagePage() {
               pageIndex={sheetPage}
               hideFooter
               loading={sheetsLoading}
-              onPageChange={(i, total) => {
-                setSheetPage(i);
-                setPageInfo({ index: i, total });
-              }}
+              onPageChange={handlePageChange}
               className="p-0.5 sm:p-2"
             />
           ) : (
@@ -1031,7 +1062,7 @@ export default function StagePage() {
                   <ChordLyrics
                     lyrics={displayLyrics}
                     showChords={showChords}
-                    style={{ fontSize: `${effectiveFont}px` }}
+                    style={fontStyle}
                   />
                 </div>
               </div>
@@ -1046,7 +1077,7 @@ export default function StagePage() {
             item={current}
             activeIdx={activeCueIdx}
             onSelectIdx={setActiveCueIdx}
-            onCollapse={() => setFlowMode(false)}
+            onCollapse={handleCollapseFlow}
             onHide={toggleRibbon}
           />
         ) : null}
@@ -1057,8 +1088,8 @@ export default function StagePage() {
             activeIdx={activeCueIdx}
             onSelectIdx={setActiveCueIdx}
             pinned={flowPinned}
-            onTogglePin={() => setFlowPinned((v) => !v)}
-            onCollapse={() => setFlowMode(false)}
+            onTogglePin={handleToggleFlowPin}
+            onCollapse={handleCollapseFlow}
           />
         ) : null}
 
