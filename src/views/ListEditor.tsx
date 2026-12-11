@@ -32,6 +32,7 @@ import { ShareListDialog } from '@/components/ShareListDialog';
 import { formatDate, relativeTime, sortItems, todayISO, weekdayZh } from '@/lib/chords';
 import { saveListCache, readListCache } from '@/lib/offlineCache';
 import { resolveDeviceName } from '@/lib/deviceName';
+import { dynamicMid } from '@/lib/setlist';
 import { SetlistRowSettings, TransitionPicker } from '@/components/SetlistSettings';
 
 export default function ListEditorPage() {
@@ -145,6 +146,9 @@ export default function ListEditorPage() {
           setItems((prev) => {
             const idx = prev.findIndex((i) => i.id === next.id);
             if (idx === -1) return prev;
+            if (pendingPatches.current.has(next.id) || savingIdsRef.current.has(next.id)) {
+              return prev;
+            }
             const current = prev[idx];
             if (new Date(next.updated_at) <= new Date(current.updated_at)) return prev;
             const merged = { ...current, ...next, songs: current.songs };
@@ -196,17 +200,40 @@ export default function ListEditorPage() {
     void loadFromNetwork();
   };
 
-  const [savingItemId, setSavingItemId] = useState<string | null>(null);
+  const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set());
+  const savingIdsRef = useRef<Set<string>>(new Set());
   const [justSaved, setJustSaved] = useState(false);
   const savedTimerRef = useRef<number | null>(null);
   const saveTimers = useRef<Map<string, number>>(new Map());
   const pendingPatches = useRef<Map<string, Partial<ListItem>>>(new Map());
 
+  const markSaving = useCallback((itemId: string, active: boolean) => {
+    setSavingIds((prev) => {
+      if (active === prev.has(itemId)) return prev;
+      const next = new Set(prev);
+      if (active) next.add(itemId);
+      else next.delete(itemId);
+      savingIdsRef.current = next;
+      return next;
+    });
+  }, []);
+
   const sanitisePatchForDb = (patch: Partial<ListItem>): Partial<ListItem> => {
     const clean = { ...patch };
     if ('tempo' in clean && clean.tempo !== null && clean.tempo !== undefined) {
-      if (clean.tempo < 20 || clean.tempo > 300) {
+      if (!Number.isFinite(clean.tempo) || clean.tempo < 20 || clean.tempo > 300) {
         delete clean.tempo;
+      }
+    }
+    if ('dynamic' in clean && clean.dynamic !== null && clean.dynamic !== undefined) {
+      const mid = dynamicMid(clean.dynamic);
+      if (mid === null || mid < 1 || mid > 10) {
+        delete clean.dynamic;
+      }
+    }
+    if ('sort_order' in clean && clean.sort_order !== null && clean.sort_order !== undefined) {
+      if (!Number.isFinite(clean.sort_order) || clean.sort_order < 0) {
+        delete clean.sort_order;
       }
     }
     return clean;
@@ -224,7 +251,15 @@ export default function ListEditorPage() {
       for (const [itemId, patch] of patches.entries()) {
         const clean = sanitisePatchForDb(patch);
         if (Object.keys(clean).length) {
-          void supabase().from('list_items').update(clean).eq('id', itemId);
+          void supabase()
+            .from('list_items')
+            .update(clean)
+            .eq('id', itemId)
+            .then(({ error }) => {
+              if (error && process.env.NODE_ENV !== 'production') {
+                console.warn('Unmount flush failed:', error.message);
+              }
+            });
         }
       }
       patches.clear();
@@ -240,18 +275,14 @@ export default function ListEditorPage() {
    * both, and merging pending patches ensures an earlier change is never dropped.
    */
   const updateItem = (item: ListItem, patch: Partial<ListItem>) => {
-    setItems((prev) =>
-      prev.map((i) =>
-        i.id === item.id ? { ...i, ...patch, updated_at: new Date().toISOString() } : i,
-      ),
-    );
+    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, ...patch } : i)));
 
     const merged = { ...(pendingPatches.current.get(item.id) ?? {}), ...patch };
     pendingPatches.current.set(item.id, merged);
 
     const existing = saveTimers.current.get(item.id);
     if (existing) window.clearTimeout(existing);
-    setSavingItemId(item.id);
+    markSaving(item.id, true);
     setJustSaved(false);
 
     const timer = window.setTimeout(async () => {
@@ -260,11 +291,16 @@ export default function ListEditorPage() {
       saveTimers.current.delete(item.id);
       const clean = sanitisePatchForDb(toSave);
       if (!Object.keys(clean).length) {
-        setSavingItemId((cur) => (cur === item.id ? null : cur));
+        markSaving(item.id, false);
         return;
       }
-      const { error } = await supabase().from('list_items').update(clean).eq('id', item.id);
-      setSavingItemId((cur) => (cur === item.id ? null : cur));
+      const { data, error } = await supabase()
+        .from('list_items')
+        .update(clean)
+        .eq('id', item.id)
+        .select('updated_at')
+        .maybeSingle();
+      markSaving(item.id, false);
       if (error) {
         // "Could not find the 'flow' column ... in the schema cache" means the
         // database predates this feature. Say that plainly instead of surfacing
@@ -277,6 +313,12 @@ export default function ListEditorPage() {
           'error',
         );
         return;
+      }
+      if (data && typeof (data as { updated_at?: unknown }).updated_at === 'string') {
+        const serverUpdatedAt = (data as { updated_at: string }).updated_at;
+        setItems((prev) =>
+          prev.map((i) => (i.id === item.id ? { ...i, updated_at: serverUpdatedAt } : i)),
+        );
       }
       setJustSaved(true);
       if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
@@ -494,7 +536,7 @@ export default function ListEditorPage() {
               快取 {cacheStatus.cachedSongs}/{cacheStatus.totalSongs}
             </span>
           ) : null}
-          {savingItemId ? (
+          {savingIds.size > 0 ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--soft)] px-2 py-0.5 text-xs">
               儲存中…
             </span>
@@ -611,7 +653,7 @@ export default function ListEditorPage() {
                   </div>
                   <SetlistRowSettings
                     item={item}
-                    saving={savingItemId === item.id}
+                    saving={savingIds.has(item.id)}
                     onChange={(patch) => updateItem(item, patch)}
                   />
                 </div>

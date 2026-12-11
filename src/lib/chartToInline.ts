@@ -60,16 +60,14 @@ export function detectSheetKind(raw: string): SheetKind {
   // Bar lines are meaningful only when no chord row is present — a scanned
   // chord chart routinely OCRs '|' from borders and crop marks.
   const barred = lines.filter((l) => (l.match(/[|｜]/g) ?? []).length >= 2);
-  // Staves/beams OCR as runs of short uppercase fragments ("EHRBRCFT").
+  // Staves/beams OCR as runs of separated 1-3 letter fragments ("a b c d") or all-caps garbage ("EHRBRCFT").
   // Section headings ("Verse Bridge", "Pre Chorus") also look wordy, so they
   // must be excluded or every chord chart gets misread as staff notation.
   const isHeading = (l: string) =>
     /^(verse|chorus|bridge|pre|intro|outro|tag|ending|interlude|instrumental)/i.test(
       l.replace(/[()（）\s]/g, ''),
     ) || /^(前奏|主歌|副歌|橋段|間奏|尾聲|導歌)/.test(l);
-  const staffNoise = lines.filter(
-    (l) => /^(?:[A-Za-z]{1,3}\s?){4,}$/.test(l) && !isHeading(l),
-  );
+  const staffNoise = lines.filter((l) => STAFF_NOISE.test(l) && !isHeading(l));
   const chordLines = lines.filter(
     (l) => isChordOrNoiseRow(l) || (l.match(/\[[A-G][^\]]*\]/g) ?? []).length >= 2,
   );
@@ -160,8 +158,11 @@ export function repairChord(raw: string): string | null {
   s = s.replace(/ø/g, 'm7b5');
   // OCR injects a stray "y" between quality and extension: C#my7 / Dmajy7.
   s = s.replace(/^([A-G](?:#|b)?(?:maj|min|m|dim|aug|sus|add)?)y(\d)/, '$1$2');
-  // Trailing "y" with no digit is a misread 7: By -> B7, Cmy -> Cm7
-  s = s.replace(/^([A-G](?:#|b)?(?:maj|min|m)?)y$/, '$17');
+  // Exclude bare lowercase "a", "am", "dm", "em" (common English prose words).
+  if (/^[a-g]m?$/.test(s)) return null;
+  // Trailing "y" with accidental or minor/quality marker is a misread 7: Cmy -> Cm7, G#y -> G#7.
+  // Require more than a bare letter so English "By" is never rewritten to "B7".
+  s = s.replace(/^([A-G](?:[#b]|maj|min|m))y$/, '$17');
   // ep/Ep -> Eb (lowercase e misread as the note E with p for b)
   s = s.replace(/^[Ee][pP]/, 'Eb');
   // Trailing stray punctuation from the scan
@@ -180,36 +181,46 @@ function chordTokens(line: string): string[] | null {
   return fixed as string[];
 }
 
+/** Pure bar/repeat notation tokens skipped when measuring chord-row density. */
+const NOTATION_NOISE = /^(?:[|｜\-—/\\.,:;]+|[x×]\d*|\d{1,2})$/i;
+
+/** OCR staff/beam noise: 4+ space-separated 1-3 letter tokens OR 5+ all-caps garbage letters. */
+const STAFF_NOISE = /^(?:(?:[A-Za-z]{1,3}\s+){3,}[A-Za-z]{1,3}|[A-Z]{5,})$/;
+
 /**
  * True when a line is a chord row, not lyrics.
  *
- * Scanned lead sheets prefix chord rows with bar numbers ("5 Eb(add2) Fm7/Eb"),
- * and OCR can leave non-chord tokens in them. Requiring EVERY token to be a
- * chord is too strict for real scans, so we accept a row when at least half
- * its tokens parse as chords and no token is ordinary prose.
+ * Scanned lead sheets prefix chord rows with bar numbers ("5 Eb(add2) Fm7/Eb")
+ * or repeat markers ("| Ab - - Absus4 | x 4"). Bar/repeat marks are ignored
+ * before computing chord ratio, and single chord tokens mixed with non-chord
+ * words ("A man", "Am I") are rejected so prose is never dropped.
  */
 function isChordOrNoiseRow(line: string): boolean {
   if (chordTokens(line)) return true;
   const parts = line.trim().split(/\s+/).filter(Boolean);
-  if (parts.length < 2) return false;
+  const meaningful = parts.filter((p) => !NOTATION_NOISE.test(p));
+  if (!meaningful.length) return false;
   let chords = 0;
-  for (const p of parts) if (repairChord(p) !== null) chords++;
-  const ratio = chords / parts.length;
+  for (const p of meaningful) if (repairChord(p) !== null) chords++;
+  // A lone chord token mixed with non-chord words ("A man", "Am I") is prose.
+  if (chords === 0 || (chords === 1 && meaningful.length > 1)) return false;
+  const ratio = chords / meaningful.length;
   // A line with mostly CJK is lyric text even if a stray chord slipped in.
   const hasCjk = /[\u4e00-\u9fff]/.test(line);
   return ratio >= 0.5 && !hasCjk;
 }
 
 function isSectionHeader(line: string): boolean {
-  return /^(verse|chorus|bridge|pre|intro|outro|tag|ending|interlude|instrumental)\b/i.test(
-    line.replace(/[()（）\s]/g, ''),
-  ) || /^(前奏|主歌|副歌|橋段|間奏|尾聲|導歌)/.test(line.trim());
+  return Boolean(parseSection(line));
 }
 
-/** Collapse the wide spaces Tesseract leaves between CJK glyphs. */
+/** Collapse the wide spaces Tesseract leaves between CJK glyphs (lookbehind-free for older Safari). */
 function tidyChinese(text: string): string {
   return text
-    .replace(/(?<=[\u4e00-\u9fff，。、！？：；」』）])\s+(?=[\u4e00-\u9fff，。、！？：；「『（])/g, '')
+    .replace(
+      /([\u4e00-\u9fff，。、！？：；」』）])\s+(?=[\u4e00-\u9fff，。、！？：；「『（])/g,
+      '$1',
+    )
     .replace(/\s{2,}/g, '  ')
     .trim();
 }
@@ -313,7 +324,7 @@ export function convertChartToInline(raw: string): ConvertResult {
       const marks = (trimmed.match(/[\s.\-~一—|｜]/g) ?? []).length;
       if (digits >= 3 && digits + marks >= trimmed.length * 0.7) continue;
       if ((trimmed.match(/[|｜]/g) ?? []).length >= 2) continue;
-      if (/^(?:[A-Za-z]{1,3}\s?){4,}$/.test(trimmed)) continue;
+      if (STAFF_NOISE.test(trimmed)) continue;
       // Keep only lines that actually carry lyrics. On a lead sheet the rest
       // is staff/beam noise, chord debris, tempo marks and credits. Requiring
       // CJK is the reliable rule for this material; a sheet whose lyrics are

@@ -60,7 +60,7 @@ export default function StagePage() {
   const [lyricFont, setLyricFont] = useState<number | null>(null);
   const [showPushBadge, setShowPushBadge] = useState(false);
   const [showList, setShowList] = useState(false);
-  const [pendingPushId, setPendingPushId] = useState<string | null>(null);
+  const [pendingPush, setPendingPush] = useState<{ songId: string; itemId?: string } | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [activeCueIdx, setActiveCueIdx] = useState(0);
   const [sheetPage, setSheetPage] = useState(0);
@@ -265,27 +265,36 @@ export default function StagePage() {
    */
   /** Push a song to every device from the stage sidebar. */
   const executePush = useCallback(
-    async (songId: string, deviceName: string) => {
-      const item = items.find((i) => i.song_id === songId);
-      setPushingId(item?.id ?? songId);
-      // Mark it so the follow-effect applies our own push without a banner.
-      selfPushedRef.current.add(songId);
-      const { error } = await push(songId, deviceName);
-      if (error) selfPushedRef.current.delete(songId);
-      setPushingId(null);
-      if (error) {
-        toast(error, 'error');
-        return;
+    async (songId: string, deviceName: string, itemId?: string) => {
+      const item =
+        (itemId ? items.find((i) => i.id === itemId) : undefined) ??
+        items.find((i) => i.song_id === songId);
+      const targetItemId = item?.id ?? itemId;
+      setPushingId(targetItemId ?? songId);
+      // Mark it so the follow-effect lands on the exact pushed occurrence without a banner.
+      selfPushedRef.current.set(songId, targetItemId);
+      try {
+        const { error } = await push(songId, deviceName);
+        if (error) {
+          selfPushedRef.current.delete(songId);
+          toast(error, 'error');
+          return;
+        }
+        toast(`已推送《${item?.songs?.title ?? ''}》到台上`, 'success');
+        setShowList(false);
+      } catch {
+        selfPushedRef.current.delete(songId);
+        toast('推送失敗，請重試', 'error');
+      } finally {
+        setPushingId(null);
       }
-      toast(`已推送《${item?.songs?.title ?? ''}》到台上`, 'success');
-      setShowList(false);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [push, items, toast],
   );
 
   const pushSong = useCallback(
-    async (songId: string) => {
+    async (songId: string, itemId?: string) => {
       if (!songId || status === 'offline') return;
       const existing = getDeviceName();
       if (!existing) {
@@ -296,11 +305,11 @@ export default function StagePage() {
           skipped = false;
         }
         if (!skipped) {
-          setPendingPushId(songId);
+          setPendingPush({ songId, itemId });
           return;
         }
       }
-      await executePush(songId, existing ?? fallbackDeviceName());
+      await executePush(songId, existing ?? fallbackDeviceName(), itemId);
     },
     [executePush, status],
   );
@@ -323,7 +332,7 @@ export default function StagePage() {
   const [pending, setPending] = useState<{ songId: string; title: string; by: string } | null>(
     null,
   );
-  const selfPushedRef = useRef<Set<string>>(new Set());
+  const selfPushedRef = useRef<Map<string, string | undefined>>(new Map());
 
   /**
    * Remembers which push this device has already declined, so dismissing is not
@@ -357,10 +366,12 @@ export default function StagePage() {
 
   useEffect(() => {
     if (!liveSongId || liveIndex < 0) return;
-    // Our own push applies immediately — we already chose it.
+    // Our own push applies immediately — land on the exact pushed occurrence (even for repeats).
     if (selfPushedRef.current.has(liveSongId)) {
+      const targetItemId = selfPushedRef.current.get(liveSongId);
       selfPushedRef.current.delete(liveSongId);
-      setIndex(liveIndex);
+      const targetIdx = targetItemId ? items.findIndex((i) => i.id === targetItemId) : -1;
+      setIndex(targetIdx >= 0 ? targetIdx : liveIndex);
       setManual(false);
       setPending(null);
       return;
@@ -459,8 +470,7 @@ export default function StagePage() {
   // The stage opens on the SHEET image by default: it is the authoritative
   // source (chords, layout, dynamics markings) and what players read from.
   // Lyrics remain one tap away, and songs with no sheet fall back to them.
-  const preferred: View = 'sheet';
-  const plan: View = sheetsLoading ? view : !hasSheet ? 'lyrics' : viewChosen ? view : preferred;
+  const plan: View = sheetsLoading ? view : !hasSheet ? 'lyrics' : viewChosen ? view : 'sheet';
 
   // Batch-warm the entire setlist so stage song switches are instant.
   const setlistSongKey = useMemo(() => items.map((i) => i.song_id).join(','), [items]);
@@ -501,8 +511,8 @@ export default function StagePage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (pendingPushId) {
-        if (e.key === 'Escape') setPendingPushId(null);
+      if (pendingPush) {
+        if (e.key === 'Escape') setPendingPush(null);
         return;
       }
       if (flowExpanded && !isLandscapeWide && e.key === 'Escape') {
@@ -535,7 +545,7 @@ export default function StagePage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, chordKey, toggleDark, pendingPushId, flowExpanded, isLandscapeWide, setFlowMode]);
+  }, [go, chordKey, toggleDark, pendingPush, flowExpanded, isLandscapeWide, setFlowMode]);
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px)');
@@ -855,7 +865,7 @@ export default function StagePage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void pushSong(it.song_id)}
+                      onClick={() => void pushSong(it.song_id, it.id)}
                       disabled={pushingId === it.id || offline}
                       aria-label={`推送 ${it.songs?.title ?? ''} 上台`}
                       className={`flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold transition-colors disabled:opacity-40 ${
@@ -1130,7 +1140,7 @@ export default function StagePage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void pushSong(it.song_id)}
+                        onClick={() => void pushSong(it.song_id, it.id)}
                         disabled={pushingId === it.id || offline}
                         aria-label={`推送 ${it.songs?.title ?? ''} 上台`}
                         className={`flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg px-3 text-[13px] font-semibold disabled:opacity-40 ${
@@ -1289,7 +1299,7 @@ export default function StagePage() {
 
               <button
                 type="button"
-                onClick={() => current && void pushSong(current.song_id)}
+                onClick={() => current && void pushSong(current.song_id, current.id)}
                 disabled={offline || !current || pushingId === current?.id}
                 aria-label="推送目前詩歌到台上"
                 className={`flex h-10 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[13px] font-semibold whitespace-nowrap transition-colors disabled:opacity-40 sm:px-3 ${
@@ -1343,15 +1353,15 @@ export default function StagePage() {
       )}
 
       <DeviceNamePrompt
-        open={Boolean(pendingPushId)}
+        open={Boolean(pendingPush)}
         initialName={fallbackDeviceName()}
         title="首次推送：為這部裝置命名"
         showWelcome={false}
         onSave={(name) => {
           setDeviceName(name);
-          const target = pendingPushId;
-          setPendingPushId(null);
-          if (target) void executePush(target, name);
+          const target = pendingPush;
+          setPendingPush(null);
+          if (target) void executePush(target.songId, name, target.itemId);
         }}
         onSkip={() => {
           try {
@@ -1359,9 +1369,9 @@ export default function StagePage() {
           } catch {
             /* ignore blocked storage */
           }
-          const target = pendingPushId;
-          setPendingPushId(null);
-          if (target) void executePush(target, fallbackDeviceName());
+          const target = pendingPush;
+          setPendingPush(null);
+          if (target) void executePush(target.songId, fallbackDeviceName(), target.itemId);
         }}
       />
     </div>
