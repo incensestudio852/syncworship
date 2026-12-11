@@ -239,32 +239,35 @@ export default function ListEditorPage() {
     return clean;
   };
 
-  useEffect(() => {
+  const flushPendingPatches = useCallback(async () => {
     const timers = saveTimers.current;
     const patches = pendingPatches.current;
+    for (const timer of timers.values()) {
+      window.clearTimeout(timer);
+    }
+    timers.clear();
+    const entries = Array.from(patches.entries());
+    patches.clear();
+    if (!entries.length) return;
+    await Promise.all(
+      entries.map(async ([itemId, patch]) => {
+        const clean = sanitisePatchForDb(patch);
+        if (!Object.keys(clean).length) return;
+        const { error } = await supabase().from('list_items').update(clean).eq('id', itemId);
+        if (error && process.env.NODE_ENV !== 'production') {
+          console.warn('Flush pending patch failed:', error.message);
+        }
+        markSaving(itemId, false);
+      }),
+    );
+  }, [markSaving]);
+
+  useEffect(() => {
     return () => {
       if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
-      for (const timer of timers.values()) {
-        window.clearTimeout(timer);
-      }
-      timers.clear();
-      for (const [itemId, patch] of patches.entries()) {
-        const clean = sanitisePatchForDb(patch);
-        if (Object.keys(clean).length) {
-          void supabase()
-            .from('list_items')
-            .update(clean)
-            .eq('id', itemId)
-            .then(({ error }) => {
-              if (error && process.env.NODE_ENV !== 'production') {
-                console.warn('Unmount flush failed:', error.message);
-              }
-            });
-        }
-      }
-      patches.clear();
+      void flushPendingPatches();
     };
-  }, []);
+  }, [flushPendingPatches]);
 
   /**
    * Write any per-item setting.
@@ -312,6 +315,7 @@ export default function ListEditorPage() {
             : `儲存失敗：${error.message}`,
           'error',
         );
+        void loadFromNetwork();
         return;
       }
       if (data && typeof (data as { updated_at?: unknown }).updated_at === 'string') {
@@ -507,11 +511,16 @@ export default function ListEditorPage() {
           >
             <Share2 size={15} />
           </button>
-          <Link href={`/stage/?id=${list.id}`}>
-            <Button variant="primary">
-              <Radio size={15} /> 開啟舞台模式
-            </Button>
-          </Link>
+          <Button
+            variant="primary"
+            onClick={() => {
+              void flushPendingPatches().finally(() => {
+                router.push(`/stage/?id=${list.id}`);
+              });
+            }}
+          >
+            <Radio size={15} /> 開啟舞台模式
+          </Button>
         </div>
       </div>
 

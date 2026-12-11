@@ -9,6 +9,7 @@
     "assets": "node scripts/copy-assets.mjs",
     "postinstall": "node scripts/copy-assets.mjs",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/test-pure.mjs",
     "build:turbo": "npm run assets && next build",
     "deploy": "npm run build && wrangler deploy",
     "preview:cf": "wrangler dev"

@@ -263,6 +263,15 @@ export default function StagePage() {
    * The list editor already has this action; doing it here means the leader
    * never has to leave the stage mid-set to change what the team sees.
    */
+  const removeSelfPushed = (songId: string, itemId: string | undefined) => {
+    const queue = selfPushedRef.current.get(songId);
+    if (!queue?.length) return;
+    const idx = queue.indexOf(itemId);
+    if (idx >= 0) queue.splice(idx, 1);
+    else queue.pop();
+    if (queue.length === 0) selfPushedRef.current.delete(songId);
+  };
+
   /** Push a song to every device from the stage sidebar. */
   const executePush = useCallback(
     async (songId: string, deviceName: string, itemId?: string) => {
@@ -271,19 +280,21 @@ export default function StagePage() {
         items.find((i) => i.song_id === songId);
       const targetItemId = item?.id ?? itemId;
       setPushingId(targetItemId ?? songId);
-      // Mark it so the follow-effect lands on the exact pushed occurrence without a banner.
-      selfPushedRef.current.set(songId, targetItemId);
+      // Queue per songId so rapid pushes of the same song never overwrite each other.
+      const queue = selfPushedRef.current.get(songId) ?? [];
+      queue.push(targetItemId);
+      selfPushedRef.current.set(songId, queue);
       try {
         const { error } = await push(songId, deviceName, targetItemId ?? null);
         if (error) {
-          selfPushedRef.current.delete(songId);
+          removeSelfPushed(songId, targetItemId);
           toast(error, 'error');
           return;
         }
         toast(`已推送《${item?.songs?.title ?? ''}》到台上`, 'success');
         setShowList(false);
       } catch {
-        selfPushedRef.current.delete(songId);
+        removeSelfPushed(songId, targetItemId);
         toast('推送失敗，請重試', 'error');
       } finally {
         setPushingId(null);
@@ -339,7 +350,7 @@ export default function StagePage() {
     title: string;
     by: string;
   } | null>(null);
-  const selfPushedRef = useRef<Map<string, string | undefined>>(new Map());
+  const selfPushedRef = useRef<Map<string, Array<string | undefined>>>(new Map());
 
   /**
    * Remembers which push this device has already declined, so dismissing is not
@@ -374,9 +385,12 @@ export default function StagePage() {
   useEffect(() => {
     if (!liveSongId || liveIndex < 0) return;
     // Our own push applies immediately — land on the exact pushed occurrence (even for repeats).
-    if (selfPushedRef.current.has(liveSongId)) {
-      const targetItemId = selfPushedRef.current.get(liveSongId);
-      selfPushedRef.current.delete(liveSongId);
+    const selfQueue = selfPushedRef.current.get(liveSongId);
+    if (selfQueue?.length) {
+      const matchIdx = liveItemId ? selfQueue.indexOf(liveItemId) : 0;
+      const targetItemId =
+        matchIdx >= 0 ? selfQueue.splice(matchIdx, 1)[0] : selfQueue.shift();
+      if (selfQueue.length === 0) selfPushedRef.current.delete(liveSongId);
       const targetIdx = targetItemId ? items.findIndex((i) => i.id === targetItemId) : -1;
       setIndex(targetIdx >= 0 ? targetIdx : liveIndex);
       setManual(false);
