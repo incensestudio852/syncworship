@@ -100,10 +100,6 @@ function LoginForm() {
               {busy ? '登入中…' : '登入'}
             </Button>
           </div>
-
-          <p className="mt-5 text-center text-[11px] leading-relaxed text-[var(--muted-fg)]">
-            全團隊共用同一個帳號。登入後請於「設定」為這部裝置命名，以識別推送來源。
-          </p>
         </form>
 
         <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--card)]/70 p-4 text-xs">
@@ -116,13 +112,13 @@ function LoginForm() {
           <div className="flex items-start gap-2.5">
             <Radio size={15} className="mt-0.5 shrink-0 text-[var(--accent)]" />
             <p className="leading-relaxed text-[var(--muted-fg)]">
-              <span className="font-medium text-[var(--fg)]">一按推送全隊同步</span> — 台上平板與手機即時切換樂譜
+              <span className="font-medium text-[var(--fg)]">一按推送，全隊同步</span> — 平板手機即時切換樂譜
             </p>
           </div>
           <div className="flex items-start gap-2.5">
             <WifiOff size={15} className="mt-0.5 shrink-0 text-[var(--accent)]" />
             <p className="leading-relaxed text-[var(--muted-fg)]">
-              <span className="font-medium text-[var(--fg)]">離線睇譜與獨立移調</span> — 斷網照常顯示，每人各自升降調
+              <span className="font-medium text-[var(--fg)]">離線睇譜，獨立移調</span> — 斷網照常，每人各自升降
             </p>
           </div>
         </div>

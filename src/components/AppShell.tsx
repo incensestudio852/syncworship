@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Loader2, LockKeyhole } from 'lucide-react';
+import { Loader2, LockKeyhole, Monitor, Music2 } from 'lucide-react';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { isConfigured, missingEnvMessage } from '@/lib/supabase';
 import { TopBar } from './TopBar';
 import { ToastProvider } from './Toast';
-import { resolveDeviceName } from '@/lib/deviceName';
+import { DeviceNamePrompt, guessDeviceName } from './DeviceNamePrompt';
+import { getDeviceName, resolveDeviceName, setDeviceName } from '@/lib/deviceName';
 
 /**
  * Registers the offline shell service worker.
@@ -52,6 +53,23 @@ function Inner({ children }: { children: React.ReactNode }) {
   // its job is to show the preview card to someone who has not signed in.
   const isShare = /^\/s\/?$/.test(pathname);
 
+  /** First-run device naming & role picker — shown on any page after login. */
+  const [askName, setAskName] = useState(false);
+  const [role, setRole] = useState<'player' | 'planner'>('player');
+  const [nameRev, setNameRev] = useState(0);
+  useEffect(() => {
+    if (loading || !session || isLogin || isShare) return;
+    try {
+      const savedRole = localStorage.getItem('worship_user_role');
+      if (savedRole === 'player' || savedRole === 'planner') setRole(savedRole);
+      if (sessionStorage.getItem('worship_name_skipped') === '1') return;
+    } catch {
+      /* ignore */
+    }
+    const saved = getDeviceName();
+    if (!saved) setAskName(true);
+  }, [session, loading, isLogin, isShare]);
+
   if (isLogin || isShare) return <>{children}</>;
 
   if (loading || !session) {
@@ -71,23 +89,82 @@ function Inner({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh flex-col">
       <TopBar />
       <main className="mx-auto w-full max-w-5xl flex-1 px-3 py-5 sm:px-5">{children}</main>
-      <Footer />
+      <Footer nameRev={nameRev} />
+
+      <DeviceNamePrompt
+        open={askName}
+        initialName={guessDeviceName()}
+        showWelcome={false}
+        title="歡迎使用 Sync Worship"
+        onSave={(name) => {
+          setDeviceName(name);
+          try {
+            localStorage.setItem('worship_user_role', role);
+          } catch {
+            /* ignore */
+          }
+          setNameRev((n) => n + 1);
+          setAskName(false);
+        }}
+        onSkip={() => {
+          try {
+            localStorage.setItem('worship_user_role', role);
+            sessionStorage.setItem('worship_name_skipped', '1');
+          } catch {
+            /* ignore */
+          }
+          setAskName(false);
+        }}
+      >
+        {askName ? (
+          <div className="mb-4 space-y-2">
+            <p className="text-xs font-medium text-[var(--muted-fg)]">你的主要用途是？</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setRole('player')}
+                className={`flex flex-1 flex-col items-center gap-1 rounded-xl border p-3 text-xs transition-colors ${
+                  role === 'player'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border)] text-[var(--muted-fg)] hover:bg-[var(--soft)]'
+                }`}
+              >
+                <Music2 size={20} />
+                <span className="font-semibold">台上樂手</span>
+                <span className="text-xs opacity-80">看譜、切歌、跟主領</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRole('planner')}
+                className={`flex flex-1 flex-col items-center gap-1 rounded-xl border p-3 text-xs transition-colors ${
+                  role === 'planner'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border)] text-[var(--muted-fg)] hover:bg-[var(--soft)]'
+                }`}
+              >
+                <Monitor size={20} />
+                <span className="font-semibold">排歌編輯</span>
+                <span className="text-xs opacity-80">管詩歌、排流程</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </DeviceNamePrompt>
     </div>
   );
 }
 
-function Footer() {
+function Footer({ nameRev }: { nameRev: number }) {
   // Read on mount, not during render: localStorage is unavailable during the
   // static export's prerender and would otherwise cause a hydration mismatch.
   const [name, setName] = useState<string | null>(null);
   useEffect(() => {
     setName(resolveDeviceName());
-  }, []);
+  }, [nameRev]);
 
   return (
     <footer className="no-print mt-8 border-t border-[var(--border)] px-4 py-5 text-center text-[11px] leading-relaxed text-[var(--muted-fg)]">
-      <p>本系統不保留原始 PDF，請自行備份原檔。</p>
-      <p className="mt-1 opacity-80">
+      <p className="opacity-80">
         建議在<Link href="/settings/" className="underline underline-offset-2 hover:text-[var(--fg)]">「設定」</Link>
         為每部裝置命名，以便識別推送來源。
         {name ? (

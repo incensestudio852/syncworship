@@ -14,7 +14,7 @@ import { ChordPanel } from '@/components/ChordPanel';
 import { ChordToolbar } from '@/components/ChordToolbar';
 import { ChordSelectionBubble } from '@/components/ChordSelectionBubble';
 import { ChordLyrics } from '@/components/ChordLyrics';
-import { Label } from '@/components/ui';
+import { HelpCircle } from 'lucide-react';
 
 /**
  * The lyrics field, shared by "new song" and "edit song".
@@ -53,6 +53,27 @@ export function LyricsEditor({
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
 
   const chords = useMemo(() => chordsForKey(songKey || 'G'), [songKey]);
+
+  /** Inline chord-syntax help popover (moved from global QuickGuideDialog). */
+  const [showChordHelp, setShowChordHelp] = useState(false);
+  const chordHelpRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!showChordHelp) return;
+    const onDown = (e: PointerEvent) => {
+      if (chordHelpRef.current && !chordHelpRef.current.contains(e.target as Node)) {
+        setShowChordHelp(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowChordHelp(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [showChordHelp]);
 
   /** Write text + restore caret. Shared by every insertion route. */
   const commit = useCallback(
@@ -135,7 +156,36 @@ export function LyricsEditor({
     <div className="flex items-start gap-4">
       <div className="min-w-0 flex-1">
         <div className="mb-1.5 flex items-center justify-between gap-2">
-          <Label>歌詞（可含和弦 [G]　段落 [Verse] 標籤　或 ```chords 區塊）</Label>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-medium text-[var(--muted-fg)]">歌詞</span>
+            <div className="relative" ref={chordHelpRef}>
+              <button
+                type="button"
+                onClick={() => setShowChordHelp((v) => !v)}
+                aria-label="和弦語法說明"
+                aria-expanded={showChordHelp}
+                className="grid h-7 w-7 place-items-center rounded-md text-[var(--muted-fg)] transition-colors hover:bg-[var(--soft)] hover:text-[var(--accent)]"
+              >
+                <HelpCircle size={14} />
+              </button>
+              {showChordHelp ? (
+                <div className="absolute left-0 top-8 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 text-xs leading-relaxed shadow-lg">
+                  <p className="mb-1.5 font-semibold text-[var(--fg)]">和弦輸入語法</p>
+                  <p className="text-[var(--muted-fg)]">
+                    行內寫法：把和弦放在對應字前，例如{' '}
+                    <code className="rounded bg-[var(--soft)] px-1 py-0.5 font-mono text-[11px] text-[var(--fg)]">
+                      [G]奇異恩典 [C]何等甘[G]甜
+                    </code>
+                    ；一字多和弦可用{' '}
+                    <code className="rounded bg-[var(--soft)] px-1 py-0.5 font-mono text-[11px] text-[var(--fg)]">
+                      ```chords
+                    </code>{' '}
+                    對齊區塊。
+                  </p>
+                </div>
+              ) : null}
+            </div>
+          </div>
           <div className="flex shrink-0 rounded-full bg-[var(--soft)] p-0.5 text-[11px]">
             {(
               [

@@ -31,8 +31,7 @@ import { ListDetailsDialog } from '@/components/ListDetailsDialog';
 import { ShareListDialog } from '@/components/ShareListDialog';
 import { formatDate, relativeTime, sortItems, todayISO, weekdayZh } from '@/lib/chords';
 import { saveListCache, readListCache } from '@/lib/offlineCache';
-import { getDeviceName, setDeviceName, resolveDeviceName, fallbackDeviceName } from '@/lib/deviceName';
-import { DeviceNamePrompt } from '@/components/DeviceNamePrompt';
+import { resolveDeviceName } from '@/lib/deviceName';
 import { SetlistRowSettings, TransitionPicker } from '@/components/SetlistSettings';
 
 export default function ListEditorPage() {
@@ -51,8 +50,6 @@ export default function ListEditorPage() {
   const [loading, setLoading] = useState(true);
   const [offlineCopy, setOfflineCopy] = useState(false);
   const [pushingId, setPushingId] = useState<string | null>(null);
-  const [deviceName, setDevice] = useState('');
-  const defaultDeviceName = useMemo(() => fallbackDeviceName(), []);
   const [deleteItem, setDeleteItem] = useState<ListItem | null>(null);
   const [deleteList, setDeleteList] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,14 +59,6 @@ export default function ListEditorPage() {
 
   const { live, status: liveStatus, justResynced, push } = useLiveState(id);
   useResyncToast(justResynced);
-
-  const [askName, setAskName] = useState(false);
-
-  useEffect(() => {
-    const saved = getDeviceName();
-    if (saved) setDevice(saved);
-    else setAskName(true); // first run on this device: ask in-app, never window.prompt
-  }, []);
 
   const idRef = useRef(id);
   idRef.current = id;
@@ -733,18 +722,6 @@ export default function ListEditorPage() {
         busy={busy}
         onCancel={() => setDeleteList(false)}
         onConfirm={() => void removeList()}
-      />
-
-      <DeviceNamePrompt
-        open={askName}
-        initialName={deviceName || defaultDeviceName}
-        onSave={(name) => {
-          setDeviceName(name);
-          setDevice(name);
-          setAskName(false);
-          toast('已儲存裝置名稱', 'success');
-        }}
-        onSkip={() => setAskName(false)}
       />
     </div>
   );

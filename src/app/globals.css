@@ -116,6 +116,19 @@ select {
   scrollbar-width: none;
 }
 
+@keyframes fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.animate-fade-out {
+  animation: fade-out 1.2s ease-out 5.8s forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-out {
+    animation: none;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

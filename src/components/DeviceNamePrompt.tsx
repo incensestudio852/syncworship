@@ -12,6 +12,7 @@ type Props = {
   showWelcome?: boolean;
   onSave: (name: string) => void;
   onSkip?: () => void;
+  children?: React.ReactNode;
 };
 
 /**
@@ -25,6 +26,7 @@ export function DeviceNamePrompt({
   showWelcome = true,
   onSave,
   onSkip,
+  children,
 }: Props) {
   const [name, setName] = useState(initialName);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -52,22 +54,26 @@ export function DeviceNamePrompt({
       aria-label="為這部裝置命名"
     >
       <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-2xl">
-        {showWelcome ? (
-          <div className="mb-4 rounded-xl bg-[var(--soft)]/70 p-3 text-xs">
-            <p className="font-semibold text-[var(--fg)]">歡迎使用 Sync Worship</p>
-            <ol className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-[var(--muted-fg)]">
-              <li>1. 詩歌庫上傳樂譜或歌詞</li>
-              <li>2. 敬拜清單排歌並設定流程</li>
-              <li>3. 開啟舞台模式，一按推送全隊同步</li>
-            </ol>
-          </div>
-        ) : null}
         <div className="mb-3 flex items-center gap-2 text-base font-semibold">
           <Smartphone size={17} className="text-[var(--accent)]" />
           {title ?? '為這部裝置命名'}
         </div>
-        <p className="mb-3 text-[12px] leading-relaxed text-[var(--muted-fg)]">
-          名稱會顯示在舞台上的「由 ___ 推送」，讓大家知道是哪一部裝置在操作。
+        {children}
+        {showWelcome ? (
+          <div className="mb-4 rounded-xl bg-[var(--soft)]/70 p-3 text-xs">
+            <p className="font-semibold text-[var(--fg)]">歡迎使用 Sync Worship</p>
+            <ol className="mt-1.5 space-y-1 text-xs leading-relaxed text-[var(--muted-fg)]">
+              <li>1. 詩歌庫上傳樂譜、歌詞</li>
+              <li>2. 敬拜清單排歌、設流程</li>
+              <li>3. 舞台模式一按推送，全隊同步</li>
+            </ol>
+          </div>
+        ) : null}
+        {children && title ? (
+          <p className="mb-1 text-xs font-medium text-[var(--fg)]">為這部裝置命名</p>
+        ) : null}
+        <p className="mb-3 text-xs leading-relaxed text-[var(--muted-fg)]">
+          名稱會顯示在舞台「由 ___ 推送」，讓大家認出是哪台裝置。
         </p>
         <Input
           ref={inputRef}

@@ -16,6 +16,8 @@ import {
   Pencil,
   X,
   Radio,
+  SkipBack,
+  SkipForward,
   Sun,
   WifiOff,
 } from 'lucide-react';
@@ -29,7 +31,8 @@ import { useResyncToast, useToast } from '@/components/Toast';
 import { SheetViewer } from '@/components/SheetViewer';
 import { ChordLyrics } from '@/components/ChordLyrics';
 import { readListCache, saveListCache } from '@/lib/offlineCache';
-import { getDeviceName, fallbackDeviceName } from '@/lib/deviceName';
+import { getDeviceName, setDeviceName, fallbackDeviceName } from '@/lib/deviceName';
+import { DeviceNamePrompt } from '@/components/DeviceNamePrompt';
 import { hasChords, relativeTime, sortItems } from '@/lib/chords';
 import { IncomingPushBanner } from '@/components/IncomingPushBanner';
 import { StageFlowRibbon } from '@/components/StageFlowRibbon';
@@ -57,6 +60,7 @@ export default function StagePage() {
   const [lyricFont, setLyricFont] = useState<number | null>(null);
   const [showPushBadge, setShowPushBadge] = useState(false);
   const [showList, setShowList] = useState(false);
+  const [pendingPushId, setPendingPushId] = useState<string | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [activeCueIdx, setActiveCueIdx] = useState(0);
   const [sheetPage, setSheetPage] = useState(0);
@@ -126,6 +130,28 @@ export default function StagePage() {
   const [pageInfo, setPageInfo] = useState({ index: 0, total: 0 });
   const [missing, setMissing] = useState(false);
   const [pushingId, setPushingId] = useState<string | null>(null);
+
+  /** First-visit coachmark for stage mode — auto-dismissed or manually closed. */
+  const [showCoachmark, setShowCoachmark] = useState(false);
+  const dismissCoachmark = useCallback(() => {
+    setShowCoachmark(false);
+    try {
+      localStorage.setItem('worship_stage_coachmark_done', '1');
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem('worship_stage_coachmark_done')) {
+        setShowCoachmark(true);
+        const t = window.setTimeout(dismissCoachmark, 7000);
+        return () => window.clearTimeout(t);
+      }
+    } catch {
+      /* storage blocked — skip */
+    }
+  }, [dismissCoachmark]);
 
   const { live, status: liveStatus, justResynced, push } = useLiveState(listId);
   useResyncToast(justResynced);
@@ -211,15 +237,13 @@ export default function StagePage() {
    * never has to leave the stage mid-set to change what the team sees.
    */
   /** Push a song to every device from the stage sidebar. */
-  const pushSong = useCallback(
-    async (songId: string) => {
-      if (!songId || status === 'offline') return;
+  const executePush = useCallback(
+    async (songId: string, deviceName: string) => {
       const item = items.find((i) => i.song_id === songId);
       setPushingId(item?.id ?? songId);
-      const name = getDeviceName() ?? fallbackDeviceName();
       // Mark it so the follow-effect applies our own push without a banner.
       selfPushedRef.current.add(songId);
-      const { error } = await push(songId, name);
+      const { error } = await push(songId, deviceName);
       if (error) selfPushedRef.current.delete(songId);
       setPushingId(null);
       if (error) {
@@ -230,7 +254,28 @@ export default function StagePage() {
       setShowList(false);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [push, items, status, toast],
+    [push, items, toast],
+  );
+
+  const pushSong = useCallback(
+    async (songId: string) => {
+      if (!songId || status === 'offline') return;
+      const existing = getDeviceName();
+      if (!existing) {
+        let skipped = false;
+        try {
+          skipped = sessionStorage.getItem('worship_name_skipped') === '1';
+        } catch {
+          skipped = false;
+        }
+        if (!skipped) {
+          setPendingPushId(songId);
+          return;
+        }
+      }
+      await executePush(songId, existing ?? fallbackDeviceName());
+    },
+    [executePush, status],
   );
 
   // ---------------- follow the whiteboard ----------------
@@ -429,6 +474,10 @@ export default function StagePage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (pendingPushId) {
+        if (e.key === 'Escape') setPendingPushId(null);
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (
@@ -455,7 +504,7 @@ export default function StagePage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, chordKey, toggleDark]);
+  }, [go, chordKey, toggleDark, pendingPushId]);
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px)');
@@ -503,6 +552,32 @@ export default function StagePage() {
             setPending(null);
           }}
         />
+      ) : null}
+
+      {/* first-visit coachmark */}
+      {showCoachmark && !focusMode ? (
+        <div
+          role="status"
+          onClick={dismissCoachmark}
+          className="pointer-events-auto absolute bottom-[calc(4rem+env(safe-area-inset-bottom))] right-2.5 z-30 max-w-[min(calc(100vw-1.25rem),280px)] cursor-pointer animate-fade-out rounded-2xl bg-black/85 px-3.5 py-2.5 pr-8 text-xs text-white shadow-lg backdrop-blur after:absolute after:right-14 after:top-full after:-mt-0.5 after:border-[6px] after:border-transparent after:border-t-black/85"
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              dismissCoachmark();
+            }}
+            aria-label="關閉提示"
+            className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full text-white/70 hover:bg-white/15 hover:text-white"
+          >
+            <X size={13} />
+          </button>
+          <p className="font-semibold">本地翻歌 vs 全團推送</p>
+          <p className="mt-0.5 leading-relaxed text-white/85">
+            翻歌只改你螢幕；按<strong>「推送」</strong>才通知全團
+          </p>
+          <span className="mt-1 block text-xs text-white/65">左右滑翻頁 · 雙擊可放大</span>
+        </div>
       ) : null}
 
       {/* compact readable upper bar */}
@@ -1049,7 +1124,7 @@ export default function StagePage() {
                 aria-label="上一首"
                 className="flex h-10 min-w-10 items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-[13px] font-semibold text-[var(--fg)] transition-colors hover:bg-[var(--soft)] disabled:opacity-35"
               >
-                <ChevronLeft size={18} strokeWidth={2.25} />
+                <SkipBack size={18} strokeWidth={2.25} />
                 <span className="hidden sm:inline">上一首</span>
               </button>
 
@@ -1168,7 +1243,7 @@ export default function StagePage() {
                 className="flex h-10 min-w-10 items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-[13px] font-semibold text-[var(--fg)] transition-colors hover:bg-[var(--soft)] disabled:opacity-35"
               >
                 <span className="hidden sm:inline">下一首</span>
-                <ChevronRight size={18} strokeWidth={2.25} />
+                <SkipForward size={18} strokeWidth={2.25} />
               </button>
             </div>
           </div>
@@ -1195,6 +1270,29 @@ export default function StagePage() {
           ) : null}
         </>
       )}
+
+      <DeviceNamePrompt
+        open={Boolean(pendingPushId)}
+        initialName={fallbackDeviceName()}
+        title="首次推送：為這部裝置命名"
+        showWelcome={false}
+        onSave={(name) => {
+          setDeviceName(name);
+          const target = pendingPushId;
+          setPendingPushId(null);
+          if (target) void executePush(target, name);
+        }}
+        onSkip={() => {
+          try {
+            sessionStorage.setItem('worship_name_skipped', '1');
+          } catch {
+            /* ignore blocked storage */
+          }
+          const target = pendingPushId;
+          setPendingPushId(null);
+          if (target) void executePush(target, fallbackDeviceName());
+        }}
+      />
     </div>
   );
 }

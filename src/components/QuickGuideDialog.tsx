@@ -1,13 +1,34 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { HelpCircle, Keyboard, ListMusic, Music2, Radio, WifiOff, X } from 'lucide-react';
+import {
+  HelpCircle,
+  Keyboard,
+  ListMusic,
+  Music2,
+  Radio,
+  WifiOff,
+  X,
+  Fingerprint,
+  ZoomIn,
+  ChevronsLeftRight,
+  Monitor,
+} from 'lucide-react';
 import { Button } from './ui';
 
+type Tab = 'player' | 'leader';
+
 export function QuickGuideDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>('player');
+
   useEffect(() => {
     if (!open) return;
+    try {
+      setTab(localStorage.getItem('worship_user_role') === 'planner' ? 'leader' : 'player');
+    } catch {
+      setTab('player');
+    }
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
@@ -38,7 +59,7 @@ export function QuickGuideDialog({ open, onClose }: { open: boolean; onClose: ()
         <div className="mb-4 flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <HelpCircle size={17} className="text-[var(--accent)]" />
-            Sync Worship 快速指南
+            Sync Worship 指南
           </h2>
           <button
             type="button"
@@ -50,63 +71,35 @@ export function QuickGuideDialog({ open, onClose }: { open: boolean; onClose: ()
           </button>
         </div>
 
-        <div className="space-y-4 text-xs leading-relaxed">
-          <section className="space-y-2 rounded-xl bg-[var(--soft)]/60 p-3.5">
-            <p className="font-semibold text-[var(--fg)]">三步上台同步</p>
-            <div className="flex items-start gap-2 text-[var(--muted-fg)]">
-              <Music2 size={14} className="mt-0.5 shrink-0 text-[var(--accent)]" />
-              <p>
-                <span className="font-medium text-[var(--fg)]">1. 詩歌庫：</span>
-                上傳 PDF 或相片（自動轉 WebP 並嘗試 OCR 歌詞與和弦）。
-              </p>
-            </div>
-            <div className="flex items-start gap-2 text-[var(--muted-fg)]">
-              <ListMusic size={14} className="mt-0.5 shrink-0 text-[var(--accent)]" />
-              <p>
-                <span className="font-medium text-[var(--fg)]">2. 敬拜清單：</span>
-                排定歌序、調性、BPM、段落 Flow 與過場指示。
-              </p>
-            </div>
-            <div className="flex items-start gap-2 text-[var(--muted-fg)]">
-              <Radio size={14} className="mt-0.5 shrink-0 text-[var(--accent)]" />
-              <p>
-                <span className="font-medium text-[var(--fg)]">3. 舞台模式：</span>
-                按「推送」即時通知全隊切換歌曲；每部裝置可獨立升／降調與調整字體大小。
-              </p>
-            </div>
-          </section>
-
-          <section className="space-y-1.5">
-            <p className="font-semibold text-[var(--fg)]">和弦輸入語法</p>
-            <p className="text-[var(--muted-fg)]">
-              行內寫法：把和弦放在對應字前，例如{' '}
-              <code className="rounded bg-[var(--soft)] px-1 py-0.5 font-mono text-[11px] text-[var(--fg)]">
-                [G]奇異恩典 [C]何等甘[G]甜
-              </code>
-              ；一字多和弦可用{' '}
-              <code className="rounded bg-[var(--soft)] px-1 py-0.5 font-mono text-[11px] text-[var(--fg)]">
-                ```chords
-              </code>{' '}
-              對齊區塊。
-            </p>
-          </section>
-
-          <section className="flex items-start gap-2 text-[var(--muted-fg)]">
-            <WifiOff size={14} className="mt-0.5 shrink-0 text-[var(--accent)]" />
-            <p>
-              <span className="font-medium text-[var(--fg)]">離線與共用帳號：</span>
-              開啟清單時會自動快取當次樂譜影像，現場斷網仍可瀏覽；在「設定」命名每部裝置，即可辨識推送來源。
-            </p>
-          </section>
-
-          <section className="flex items-start gap-2 text-[var(--muted-fg)]">
-            <Keyboard size={14} className="mt-0.5 shrink-0 text-[var(--accent)]" />
-            <p>
-              <span className="font-medium text-[var(--fg)]">舞台快捷鍵：</span>
-              ← → / PageUp PageDown / Space 切歌 · C 和弦 · D 深色 · F 全螢幕
-            </p>
-          </section>
+        {/* Tab switches */}
+        <div className="mb-4 flex rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5">
+          <button
+            type="button"
+            onClick={() => setTab('player')}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${
+              tab === 'player'
+                ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm'
+                : 'text-[var(--muted-fg)] hover:text-[var(--fg)]'
+            }`}
+          >
+            <Music2 size={15} />
+            <span>台上樂手</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('leader')}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${
+              tab === 'leader'
+                ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm'
+                : 'text-[var(--muted-fg)] hover:text-[var(--fg)]'
+            }`}
+          >
+            <Monitor size={15} />
+            <span>主領／同工</span>
+          </button>
         </div>
+
+        {tab === 'player' ? <PlayerGuide /> : <LeaderGuide />}
 
         <div className="mt-5 flex justify-end">
           <Button variant="primary" onClick={onClose}>
@@ -116,5 +109,88 @@ export function QuickGuideDialog({ open, onClose }: { open: boolean; onClose: ()
       </div>
     </div>,
     document.body,
+  );
+}
+
+function PlayerGuide() {
+  return (
+    <div className="space-y-2.5">
+      <GuideCard
+        icon={<ChevronsLeftRight size={20} />}
+        title="翻歌翻頁，只改你這台"
+        desc="切歌翻頁都只改你螢幕，不影響別人。按「推送」才通知全團。"
+      />
+      <GuideCard
+        icon={<Radio size={20} />}
+        title="跟隨主領推送"
+        desc="主領推送新歌時，底部跳出提示。點「切換」跟隨，或關閉繼續看你螢幕。"
+      />
+      <GuideCard
+        icon={<Fingerprint size={20} />}
+        title="雙擊放大 · 雙指縮放"
+        desc="雙擊切換放大／原始大小，雙指捏合縮放。桌面 Ctrl+滾輪也行。"
+      />
+      <GuideCard
+        icon={<ZoomIn size={20} />}
+        title="歌詞模式獨立升降調"
+        desc="歌詞模式點 −／＋ 改調性與字體，不影響樂譜畫面。"
+      />
+      <div className="mt-3 rounded-xl bg-[var(--soft)]/60 p-3">
+        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--fg)]">
+          <Keyboard size={14} />
+          舞台鍵盤快捷鍵
+        </p>
+        <p className="mt-1 text-xs leading-relaxed text-[var(--muted-fg)]">
+          ← → / PageUp PageDown / Space 切歌 · C 切和弦 · D 深色 · F 全螢幕
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function LeaderGuide() {
+  return (
+    <div className="space-y-2.5">
+      <GuideCard
+        icon={<Music2 size={20} />}
+        title="新增詩歌"
+        desc="詩歌庫上傳 PDF 或相片，自動轉 WebP 並 OCR 歌詞與和弦。支援多種語言。"
+      />
+      <GuideCard
+        icon={<ListMusic size={20} />}
+        title="排清單與 Flow"
+        desc="敬拜清單設定每首歌的調性、BPM、段落 Flow 與過場指示，團員一目瞭然。"
+      />
+      <GuideCard
+        icon={<Radio size={20} />}
+        title="按「推送」通知全團換歌"
+        desc="舞台或清單編輯畫面點「推送」，新歌即發送到所有裝置。樂手可選是否跟隨。"
+      />
+      <GuideCard
+        icon={<WifiOff size={20} />}
+        title="離線與裝置命名"
+        desc="開啟清單自動快取樂譜，斷網也能瀏覽。設定頁為裝置命名，推送時顯示來源。"
+      />
+    </div>
+  );
+}
+
+function GuideCard({
+  icon,
+  title,
+  desc,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  desc: string;
+}) {
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+      <div className="mt-0.5 shrink-0 text-[var(--accent)]">{icon}</div>
+      <div className="min-w-0">
+        <p className="text-[13px] font-semibold text-[var(--fg)]">{title}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-[var(--muted-fg)]">{desc}</p>
+      </div>
+    </div>
   );
 }
