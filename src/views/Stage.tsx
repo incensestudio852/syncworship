@@ -35,7 +35,7 @@ import { getDeviceName, setDeviceName, fallbackDeviceName } from '@/lib/deviceNa
 import { DeviceNamePrompt } from '@/components/DeviceNamePrompt';
 import { hasChords, relativeTime, sortItems } from '@/lib/chords';
 import { IncomingPushBanner } from '@/components/IncomingPushBanner';
-import { StageFlowRibbon } from '@/components/StageFlowRibbon';
+import { StageFlowPanel, StageFlowRibbon } from '@/components/StageFlowRibbon';
 import { keyDistance, listKey, transposeKey, transposeLyrics } from '@/lib/transpose';
 import { transitionLabel } from '@/lib/setlist';
 
@@ -127,9 +127,36 @@ export default function StagePage() {
   };
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isWide, setIsWide] = useState(true);
+  const [isLandscapeWide, setIsLandscapeWide] = useState(false);
+  const [flowExpanded, setFlowExpanded] = useState(false);
+  const [flowPinned, setFlowPinned] = useState(false);
   const [pageInfo, setPageInfo] = useState({ index: 0, total: 0 });
   const [missing, setMissing] = useState(false);
   const [pushingId, setPushingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const landscape = window.matchMedia('(min-width: 900px) and (min-aspect-ratio: 1/1)').matches;
+      if (landscape && localStorage.getItem('worship_stage_flow_expanded') === '1') {
+        setFlowExpanded(true);
+      }
+    } catch {
+      /* ignore blocked storage */
+    }
+  }, []);
+
+  const setFlowMode = useCallback(
+    (expanded: boolean) => {
+      setFlowExpanded(expanded);
+      if (!isLandscapeWide) return;
+      try {
+        localStorage.setItem('worship_stage_flow_expanded', expanded ? '1' : '0');
+      } catch {
+        /* ignore blocked storage */
+      }
+    },
+    [isLandscapeWide],
+  );
 
   /** First-visit coachmark for stage mode — auto-dismissed or manually closed. */
   const [showCoachmark, setShowCoachmark] = useState(false);
@@ -478,6 +505,10 @@ export default function StagePage() {
         if (e.key === 'Escape') setPendingPushId(null);
         return;
       }
+      if (flowExpanded && !isLandscapeWide && e.key === 'Escape') {
+        setFlowMode(false);
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (
@@ -504,11 +535,19 @@ export default function StagePage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, chordKey, toggleDark, pendingPushId]);
+  }, [go, chordKey, toggleDark, pendingPushId, flowExpanded, isLandscapeWide, setFlowMode]);
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px)');
     const set = () => setIsWide(mq.matches);
+    set();
+    mq.addEventListener('change', set);
+    return () => mq.removeEventListener('change', set);
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 900px) and (min-aspect-ratio: 1/1)');
+    const set = () => setIsLandscapeWide(mq.matches);
     set();
     mq.addEventListener('change', set);
     return () => mq.removeEventListener('change', set);
@@ -539,6 +578,11 @@ export default function StagePage() {
   const offline = status === 'offline';
   const tempo = current?.tempo ?? current?.songs?.tempo ?? null;
   const currentTransition = transitionLabel(current?.transition);
+  const hasFlow = Boolean(current?.flow?.length);
+  const showFlowDock = !focusMode && showRibbon && hasFlow && flowExpanded && isLandscapeWide;
+  const showFlowPopover =
+    !focusMode && showRibbon && hasFlow && flowExpanded && isWide && !isLandscapeWide;
+  const showTopRibbon = !focusMode && showRibbon && hasFlow && !showFlowDock;
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--bg)]">
@@ -741,12 +785,14 @@ export default function StagePage() {
       ) : null}
 
       {/* horizontal long-flow cue ribbon */}
-      {!focusMode && showRibbon && current ? (
+      {showTopRibbon && current ? (
         <StageFlowRibbon
           item={current}
           activeIdx={activeCueIdx}
           onSelectIdx={setActiveCueIdx}
           onHide={toggleRibbon}
+          expanded={showFlowPopover}
+          onToggleExpand={() => setFlowMode(!flowExpanded)}
         />
       ) : null}
 
@@ -955,6 +1001,29 @@ export default function StagePage() {
             </>
           )}
         </div>
+
+        {/* Landscape/Desktop right flow dock & Portrait 2A vertical popover */}
+        {showFlowDock && current ? (
+          <StageFlowPanel
+            variant="dock"
+            item={current}
+            activeIdx={activeCueIdx}
+            onSelectIdx={setActiveCueIdx}
+            onCollapse={() => setFlowMode(false)}
+            onHide={toggleRibbon}
+          />
+        ) : null}
+        {showFlowPopover && current ? (
+          <StageFlowPanel
+            variant="popover"
+            item={current}
+            activeIdx={activeCueIdx}
+            onSelectIdx={setActiveCueIdx}
+            pinned={flowPinned}
+            onTogglePin={() => setFlowPinned((v) => !v)}
+            onCollapse={() => setFlowMode(false)}
+          />
+        ) : null}
 
         {/* Mobile bottom drawer: Setlist + stage utilities + notes */}
         {showList ? (
