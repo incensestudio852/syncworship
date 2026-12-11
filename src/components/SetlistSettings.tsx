@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, Plus, Trash2, X } from 'lucide-react';
 import type { FlowStep, ListItem } from '@/lib/supabase';
 import {
@@ -11,6 +11,31 @@ import {
   keyLabel,
   normaliseDynamic,
 } from '@/lib/setlist';
+
+/**
+ * Counts are legacy. Earlier builds collapsed repeats into `count: 2` with no
+ * way to edit or remove the extra pass, so on load each count is expanded into
+ * real rows — one row per pass. The first keeps the dynamics; the copies start
+ * blank so they can be set individually.
+ */
+function expandCounts(steps: FlowStep[]): FlowStep[] {
+  return steps.flatMap((st) => {
+    const n = Math.max(1, st.count ?? 1);
+    return Array.from({ length: n }, (_, k) => ({
+      ...st,
+      count: 1,
+      dynamic: k === 0 ? st.dynamic : '',
+      remark: k === 0 ? st.remark : '',
+    }));
+  });
+}
+
+/** Order-independent flow fingerprint (safe against Postgres jsonb key reordering). */
+function flowSignature(steps: FlowStep[]): string {
+  return JSON.stringify(
+    steps.map((s) => [s.section, s.count ?? 1, s.dynamic ?? '', s.remark ?? '']),
+  );
+}
 
 /**
  * Per-song setlist settings.
@@ -40,51 +65,42 @@ export function SetlistRowSettings({
   const tempo = item.tempo ?? item.songs?.tempo ?? null;
 
   /**
-   * Flow lives in LOCAL state, not straight off the prop.
+   * Flow lives in LOCAL state + a synced ref, not straight off the prop.
    *
    * `onChange` is debounced (~450ms) before it reaches the database and back
-   * down as a new `item`. Reading `item.flow` meant two quick taps of +V1 both
-   * built from the same stale array, so the second overwrote the first and the
-   * list appeared not to change. Local state applies each tap immediately; the
-   * effect below re-syncs if the row is changed elsewhere (realtime, another
-   * tab).
+   * down as a new `item`. Reading stale closure state meant two quick taps
+   * in the same tick could drop an edit; using `flowRef` preserves every tap,
+   * and comparing normalized tuples avoids spurious resyncs from jsonb key order.
    */
-  /**
-   * Counts are legacy. Earlier builds collapsed repeats into `count: 2` with no
-   * way to edit or remove the extra pass, so on load each count is expanded into
-   * real rows — one row per pass. The first keeps the dynamics; the copies start
-   * blank so they can be set individually.
-   */
-  const expandCounts = (steps: FlowStep[]): FlowStep[] =>
-    steps.flatMap((st) => {
-      const n = Math.max(1, st.count ?? 1);
-      return Array.from({ length: n }, (_, k) => ({
-        ...st,
-        count: 1,
-        dynamic: k === 0 ? st.dynamic : '',
-        remark: k === 0 ? st.remark : '',
-      }));
-    });
+  const [flow, setFlowLocal] = useState<FlowStep[]>(() => expandCounts(item.flow ?? []));
+  const flowRef = useRef<FlowStep[]>(flow);
+  const propExpanded = expandCounts(item.flow ?? []);
+  const propExpandedRef = useRef<FlowStep[]>(propExpanded);
+  propExpandedRef.current = propExpanded;
+  const propSig = flowSignature(propExpanded);
 
-  const [flow, setFlowLocal] = useState<FlowStep[]>(() =>
-    expandCounts(item.flow ?? []),
-  );
-  const flowKey = JSON.stringify(item.flow ?? []);
   useEffect(() => {
-    setFlowLocal(expandCounts(item.flow ?? []));
-    // Only when the persisted value actually changes, not on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flowKey]);
+    if (saving) return;
+    if (flowSignature(flowRef.current) !== propSig) {
+      flowRef.current = propExpandedRef.current;
+      setFlowLocal(propExpandedRef.current);
+    }
+  }, [propSig, saving]);
 
-  const setFlow = (next: FlowStep[]) => {
+  const updateFlow = (updater: (prev: FlowStep[]) => FlowStep[]) => {
+    const next = updater(flowRef.current);
+    flowRef.current = next;
     setFlowLocal(next);
     onChange({ flow: next });
   };
 
   const patchRow = (i: number, patch: Partial<FlowStep>) => {
-    const next = [...flow];
-    next[i] = { ...next[i], ...patch };
-    setFlow(next);
+    updateFlow((prev) => {
+      if (!prev[i]) return prev;
+      const next = [...prev];
+      next[i] = { ...next[i], ...patch };
+      return next;
+    });
   };
 
   /**
@@ -95,14 +111,16 @@ export function SetlistRowSettings({
    * its own dynamic and remark.
    */
   const addRow = (section: string) =>
-    setFlow([...flow, { section, count: 1, dynamic: '', remark: '' }]);
+    updateFlow((prev) => [...prev, { section, count: 1, dynamic: '', remark: '' }]);
 
   const moveRow = (i: number, delta: number) => {
-    const j = i + delta;
-    if (j < 0 || j >= flow.length) return;
-    const next = [...flow];
-    [next[i], next[j]] = [next[j], next[i]];
-    setFlow(next);
+    updateFlow((prev) => {
+      const j = i + delta;
+      if (j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
   };
 
   const summary = flow
@@ -240,7 +258,7 @@ export function SetlistRowSettings({
                       />
 
                       <button
-                        onClick={() => setFlow(flow.filter((_, j) => j !== i))}
+                        onClick={() => updateFlow((prev) => prev.filter((_, j) => j !== i))}
                         aria-label={`移除 ${step.section || '段落'}`}
                         className="grid h-7 w-4 shrink-0 place-items-center text-[var(--muted-fg)] hover:text-rose-500"
                       >

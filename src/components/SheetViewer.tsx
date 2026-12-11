@@ -43,10 +43,9 @@ export function SheetViewer({
   const total = pageNumbers.length;
 
   useEffect(() => {
-    if (typeof pageIndex === 'number' && pageIndex !== index) {
-      setIndex(Math.min(Math.max(pageIndex, 0), Math.max(total - 1, 0)));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (typeof pageIndex !== 'number') return;
+    const clamped = Math.min(Math.max(pageIndex, 0), Math.max(total - 1, 0));
+    setIndex((cur) => (cur === clamped ? cur : clamped));
   }, [pageIndex, total]);
 
   const [view, setView] = useState<ViewState>(DEFAULT_VIEW);
@@ -127,10 +126,10 @@ export function SheetViewer({
 
   const zoomBy = useCallback(
     (delta: number) => {
-      const prev = viewRef.current;
-      setView(clampView(prev.scale + delta, prev.tx * ((prev.scale + delta) / prev.scale), prev.ty * ((prev.scale + delta) / prev.scale)));
+      setInteracting(false);
+      zoomAtPoint(viewRef.current.scale + delta, 0, 0);
     },
-    [clampView],
+    [zoomAtPoint],
   );
 
   const resetZoom = useCallback(() => {
@@ -180,9 +179,11 @@ export function SheetViewer({
     if (index > total - 1) setIndex(Math.max(0, total - 1));
   }, [total, index]);
 
+  const onPageChangeRef = useRef(onPageChange);
+  onPageChangeRef.current = onPageChange;
+
   useEffect(() => {
-    onPageChange?.(index, total);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    onPageChangeRef.current?.(index, total);
   }, [index, total]);
 
   const go = (delta: number) => setIndex((i) => Math.min(Math.max(i + delta, 0), total - 1));

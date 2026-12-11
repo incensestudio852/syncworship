@@ -8,6 +8,8 @@
 
 const SHARP_SPELLING = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT_SPELLING = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const MAJOR_KEY_SPELLING = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const MINOR_KEY_SPELLING = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
 
 /** Every accepted spelling mapped to a pitch class, so input stays flexible. */
 const PITCH: Record<string, number> = {
@@ -45,13 +47,16 @@ function spell(pc: number, flats: boolean): string {
   return table[((pc % 12) + 12) % 12];
 }
 
-/** Transpose a bare key name, e.g. 'G' + 2 -> 'A'. */
+/** Transpose a bare key name, e.g. 'G' + 1 -> 'Ab', 'Cm' + 1 -> 'C#m'. */
 export function transposeKey(key: string, semitones: number): string {
-  const m = key.trim().match(/^([A-G][#b]?)(.*)$/);
+  const trimmed = key.trim();
+  if (!semitones) return trimmed || key;
+  const m = trimmed.match(/^([A-G][#b]?)(.*)$/);
   if (!m || !(m[1] in PITCH)) return key;
-  const pc = PITCH[m[1]];
-  const flats = prefersFlats(key, '');
-  return spell(pc + semitones, flats) + m[2];
+  const targetPc = (((PITCH[m[1]] + semitones) % 12) + 12) % 12;
+  const isMinor = /^m(?!aj)/i.test(m[2]);
+  const root = isMinor ? MINOR_KEY_SPELLING[targetPc] : MAJOR_KEY_SPELLING[targetPc];
+  return root + m[2];
 }
 
 /**
