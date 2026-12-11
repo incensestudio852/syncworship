@@ -128,7 +128,7 @@ function PlayerGuide() {
       <GuideCard
         icon={<Fingerprint size={20} />}
         title="雙擊放大 · 雙指縮放"
-        desc="雙擊切換放大／原始大小，雙指捏合縮放。桌面 Ctrl+滾輪也行。"
+        desc="雙擊指定位置放大／還原，雙指捏合縮放，放大後單指拖移。桌面 Ctrl+滾輪也行。"
       />
       <GuideCard
         icon={<ZoomIn size={20} />}

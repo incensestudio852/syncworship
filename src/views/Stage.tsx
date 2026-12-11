@@ -620,7 +620,9 @@ export default function StagePage() {
           <p className="mt-0.5 leading-relaxed text-white/85">
             翻歌只改你螢幕；按<strong>「推送」</strong>才通知全團
           </p>
-          <span className="mt-1 block text-xs text-white/65">左右滑翻頁 · 雙擊可放大</span>
+          <span className="mt-1 block text-xs text-white/65">
+            左右滑翻頁 · 雙指／雙擊縮放，放大後可拖移
+          </span>
         </div>
       ) : null}
 
