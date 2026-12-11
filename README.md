@@ -17,9 +17,9 @@ The interface is **Traditional Chinese only** for now. The code and this documen
 - **Song library** — upload a chord-sheet PDF or a photo of one. It gets converted to compressed WebP pages, and page one is read by OCR to pull out lyrics and chords.
 - **Worship lists** — order songs by dragging or step buttons, set each song's key, tempo, arrangement flow, and transition notes, clone past lists in one tap, and monitor offline cache readiness per setlist.
 - **Realtime push** — the leader taps push; a non-disruptive floating offer banner appears above every teammate's bottom bar so nobody gets yanked mid-verse, while desktop rails also offer 1-tap push per song.
-- **Stage display** — built to give chord sheets maximum room: compact top/bottom transport bars, a horizontally scrollable arrangement cue ribbon with per-section dynamics and remarks, Focus Mode to hide chrome mid-song, pinch/double-tap zoom (keeping sheets crisp white even in dark mode), sticky per-device transposition and `A−/A+` lyric sizing, desktop-only next-song transition cues, and Bluetooth pedal shortcuts (`PageUp`/`PageDown`/`Arrow`/`Space`).
-- **Offline** — songs and lists are cached via IndexedDB and a v2 service worker. If the church Wi-Fi drops mid-set, cached sheets and lyrics stay usable.
-- **Share links & quick guide** — send a read-only link to a guest musician without an account, and open the built-in `?` Quick Guide anytime for onboarding.
+- **Stage display** — built to give chord sheets maximum room: compact top/bottom transport bars, a horizontally scrollable arrangement cue ribbon with expandable **`全覽`** mode (compact right dock on landscape iPad/desktop, right-anchored vertical popover on portrait tablets), Focus Mode to hide chrome mid-song, GPU-composited pinch-zoom/focal double-tap/edge-clamped pan tuned for iPad Safari/PWA (keeping sheets crisp white even in dark mode), sticky per-device transposition and `A−/A+` lyric sizing, desktop-only next-song transition cues, and Bluetooth pedal shortcuts (`PageUp`/`PageDown`/`Arrow`/`Space`).
+- **Offline** — songs and lists are cached cache-first via IndexedDB, Cache API, and a v2 service worker. Stage loads the active song first, then prefetches the next song and warms the rest on idle.
+- **Share links & onboarding** — send a read-only link to a guest musician without an account, get guided first-run device naming (including right before a first Stage push), a dismissible Stage coachmark, and a role-aware `?` Quick Guide.
 
 ## The problem
 
@@ -35,8 +35,8 @@ Sync Worship replaces the stack. One person builds the list, everyone else reads
 2. **Add a song.** Upload the chord sheet. Check what OCR read — the sheet image is always there, so you can compare. Fix the lyrics if needed.
 3. **Edit the lyrics** with chords written inline: `[G]奇異恩典 [C]何等甘甜`. Switch between `編輯` and `預覽` tabs anytime. The chord toolbar sits above the field, and on a desktop a panel sits beside it with every chord in the current key.
 4. **Build a list.** Add songs, drag or use `↑`/`↓` buttons to reorder, clone past setlists, and set each song's key, tempo, section flow, and transitions while watching the offline cache readiness indicator.
-5. **Open the list on stage.** Tap `推送` (push) to broadcast the active song; receivers see a floating bottom banner to switch when ready. Tap any section in the horizontal flow ribbon to read its dynamic and remark, or tap `專注` for a distraction-free sheet.
-6. **Transpose & zoom as needed.** Each screen can switch between sheets and lyrics, pinch/double-tap zoom white-paper chord sheets, adjust `A−/A+` lyric font size, or step the key up and down per device without affecting anyone else.
+5. **Open the list on stage.** Tap `推送` (push) to broadcast the active song (even exact repeated occurrences via `active_item_id`); receivers see a floating bottom banner to switch when ready. Tap any section in the horizontal flow ribbon — or tap **`全覽`** on iPad/desktop to open the full vertical flow panel — or tap `專注` for a distraction-free sheet.
+6. **Transpose & zoom as needed.** Each screen can switch between sheets and lyrics, pinch-zoom / focal double-tap / single-finger pan white-paper chord sheets, adjust `A−/A+` lyric font size, or step the key up and down per device without affecting anyone else.
 
 ## Transpose without touching the chart
 
@@ -118,6 +118,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<your publishable key>
 
 ```bash
 npm run dev      # local, includes the asset copy step
+npm test         # zero-dependency unit tests for transpose, sections & OCR parsing
 npm run build    # static export to out/
 npm run deploy   # build + wrangler deploy
 ```
